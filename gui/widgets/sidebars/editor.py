@@ -3,6 +3,10 @@ from PySide6.QtGui import QRegularExpressionValidator, QIcon
 from PySide6.QtCore import QRegularExpression, Qt, Signal
 from pathlib import Path
 
+from ...ui.texts.title import Title
+
+from ...ui.misc.separator import Separator
+
 import qtawesome as qta
 import os
 
@@ -22,6 +26,7 @@ class EditorSidebarWidget(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.parent = parent
         self.setFixedWidth(230)
         self.setStyleSheet("""
             QFrame {
@@ -78,7 +83,7 @@ class EditorSidebarWidget(QFrame):
         layout.addWidget(self.btn_editor_mode)
         
         layout.addSpacing(10)
-        layout.addWidget(self._create_separator())
+        layout.addWidget(Separator().create())
         layout.addSpacing(10)
         
         self.btn_reset = QPushButton("Reset")
@@ -96,24 +101,20 @@ class EditorSidebarWidget(QFrame):
         self.btn_clear.clicked.connect(self.center_camera_requested.emit)
         layout.addWidget(self.btn_clear)
         
-        layout.addSpacing(10)
-        layout.addWidget(self._create_separator())
-        layout.addSpacing(10)
-
-        self.
+        # todo: shapes presets such as circle...
 
         layout.addSpacing(10)
-        layout.addWidget(self._create_separator())
+        layout.addWidget(Separator().create())
         layout.addSpacing(10)
         
-        layout.addWidget(self._create_title("Editor Settings"))
+        layout.addWidget(Title("Editor Settings").create())
         self.grid_checkbox = QCheckBox("Disable grid lines")
         self.grid_checkbox.setStyleSheet("background-color: transparent; color: #FFC0CB;")
         self.grid_checkbox.stateChanged.connect(lambda s: self.grid_lines_toggled.emit(s != Qt.Checked.value))
         layout.addWidget(self.grid_checkbox)
         layout.addSpacing(10)
 
-        layout.addWidget(self._create_title("Import a template"))
+        layout.addWidget(Title("Import a template").create())
 
         self.patterns_combo = QComboBox()
         self.patterns_combo.addItems(["- Select a pattern -"] + [t.replace(".ifst", "").capitalize() for t in self.templates])
@@ -134,6 +135,17 @@ class EditorSidebarWidget(QFrame):
 
         layout.addStretch()
 
+    def _bind(self, view):
+        self.center_camera_requested.connect(view.center_on_activity)
+        self.grid_lines_toggled.connect(view.set_grid_lines)
+        self.editor_mode_exited.connect(self.parent.exit_editor_mode)
+        self.pattern_load_requested.connect(view.load_pattern)
+        self.export_and_start_requested.connect(view.export_and_start_pattern)
+        self.export_requested.connect(view.export_pattern)
+        self.eraser_requested.connect(view.toggle_eraser)
+        self.reset_requested.connect(view.reset_grid)
+        view.pattern_exported_and_started.connect(self.parent.start_simulation_with_pattern)
+
     def pattern_selected(self, index):
         if index == 0:
             return
@@ -142,16 +154,3 @@ class EditorSidebarWidget(QFrame):
         pattern_name = self.templates[index - 1]
         pattern_path = str(patterns_dir / pattern_name)
         self.pattern_load_requested.emit(pattern_path)
-
-    def _create_separator(self):
-        line = QFrame()
-        line.setFrameShape(QFrame.HLine)
-        line.setStyleSheet("background-color: #3e3e42; margin: 10px 0px;")
-        return line
-    
-    def _create_title(self, text, alignment=Qt.AlignLeft):
-        label = QLabel(text)
-        label.setAlignment(alignment)
-        label.setStyleSheet("font-size: 14px; font-weight: bold; color: #cccccc;")
-        label.setWordWrap(True)
-        return label
