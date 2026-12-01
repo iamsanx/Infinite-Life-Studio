@@ -1,8 +1,10 @@
 from numba import njit, prange
+import numpy as np
 
-@njit()
+@njit(cache=True, nogil=True)
 def compute_sequential(grid, output):
     n = grid.shape[0] - 2
+    living = 0
 
     for y in range(1, n + 1):
         for x in range(1, n + 1):
@@ -16,8 +18,11 @@ def compute_sequential(grid, output):
             output[y, x] = int(
                 neighbors == 3 or (alive and neighbors == 2)
             )
+            living += output[y, x]
 
-@njit(parallel=True)
+    return living
+
+@njit(parallel=True, cache=True, nogil=True)
 def compute_parallelized(grid, output):
     n = grid.shape[0] - 2
 
@@ -33,3 +38,19 @@ def compute_parallelized(grid, output):
             output[y, x] = int(
                 neighbors == 3 or (alive and neighbors == 2)
             )
+
+
+@njit(parallel=True, cache=True, nogil=True)
+def compute_chunks_parallelized(grids, outputs):
+    counts = np.empty(grids.shape[0], dtype=np.int64)
+    for index in prange(grids.shape[0]):
+        counts[index] = compute_sequential(grids[index], outputs[index])
+    return counts
+
+
+@njit(cache=True, nogil=True)
+def compute_chunks_sequential(grids, outputs):
+    counts = np.empty(grids.shape[0], dtype=np.int64)
+    for index in range(grids.shape[0]):
+        counts[index] = compute_sequential(grids[index], outputs[index])
+    return counts

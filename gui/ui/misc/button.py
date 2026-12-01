@@ -12,7 +12,8 @@ class Button(QPushButton):
         self.hint = hint
         self.hint_position = hint_position
 
-        self.clicked.connect(onclick)
+        if onclick is not None:
+            self.clicked.connect(onclick)
 
         self.hint_popup = None
         self.hint_timer = QTimer(self)
@@ -109,7 +110,8 @@ class PrimaryButton(Button):
     def __init__(self, text: str, icon: str, onclick, hint: str | None = None, hint_position: str = "above"):
         super().__init__(text, icon, onclick, hint, hint_position)
 
-        self.setIcon(awesome_icon(self.icon_name, "#1e1e1e"))
+        if self.icon_name:
+            self.setIcon(awesome_icon(self.icon_name, "#1e1e1e"))
         self.setStyleSheet("""
             QPushButton {
                 background-color: #FFC0CB;
@@ -134,7 +136,8 @@ class SecondaryButton(Button):
     def __init__(self, text: str, icon: str, onclick, hint: str | None = None, hint_position: str = "above"):
         super().__init__(text, icon, onclick, hint, hint_position)
 
-        self.setIcon(awesome_icon(self.icon_name, "#FFC0CB"))
+        if self.icon_name:
+            self.setIcon(awesome_icon(self.icon_name, "#FFC0CB"))
         self.setStyleSheet("""
             QPushButton {
                 background-color: #222222;

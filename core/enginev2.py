@@ -1,15 +1,27 @@
 
 from typing import Iterator
+from threading import local
+from time import perf_counter
 import numpy as np
 import numpy.typing as npt
 from numba import set_num_threads
 
-from .compute import compute_parallelized, compute_sequential
+from .compute import (
+    compute_parallelized, compute_sequential,
+    compute_chunks_parallelized, compute_chunks_sequential,
+)
 from models.snapshot import Snapshot
 
 
 Chunk = npt.NDArray[np.uint8]
 ChunkMap = dict[tuple[int, int], Chunk]
+_compute_context = local()
+
+
+def _apply_compute_threads(threads: int) -> None:
+    if getattr(_compute_context, "threads", None) != threads:
+        set_num_threads(threads)
+        _compute_context.threads = threads
 
 
 class InfiniteLifeEngine:
@@ -21,6 +33,9 @@ class InfiniteLifeEngine:
         self.editing = editing
         self.configure_compute(parallel, threads)
         self.generations = 0
+        self.performance_totals = (0, 0, 0.0)
+        self.last_compute_threads = 1
+        self.last_evaluated_cells = 0
         self._rewind_chunks: ChunkMap = {}
         self._rewind_generations = 0
 
@@ -48,7 +63,7 @@ class InfiniteLifeEngine:
         self.threads = max(1, threads)
 
         if self.parallel:
-            set_num_threads(self.threads)
+            _apply_compute_threads(self.threads)
             self.compute = compute_parallelized
         else:
             self.compute = compute_sequential
@@ -166,6 +181,12 @@ class InfiniteLifeEngine:
 
     def _step(self) -> None:
         active_chunks = self._get_active_chunks()
+        self.last_evaluated_cells = len(active_chunks) * self.chunk_size ** 2
+        self.last_compute_threads = 1
+        if self.parallel:
+            _apply_compute_threads(self.threads)
+            self._step_parallel(active_chunks)
+            return
         new_chunks: ChunkMap = {}
 
         for coords in active_chunks:
@@ -184,13 +205,51 @@ class InfiniteLifeEngine:
 
         self.chunks = new_chunks
 
+    def _step_parallel(self, active_chunks) -> None:
+        if not active_chunks:
+            self.chunks = {}
+            return
+
+        coords_list = list(active_chunks)
+        side = self.chunk_size + 2
+        grids = np.empty((len(coords_list), side, side), dtype=np.uint8)
+        for index, coords in enumerate(coords_list):
+            grid = self.chunks.get(coords)
+            if grid is None:
+                grid = self._create_chunk()
+            self._sync_chunk_halo(coords, grid)
+            grids[index] = grid
+
+        outputs = np.zeros_like(grids)
+        # Tiny batches do not amortize scheduling a full thread pool.
+        compute_batch = (
+            compute_chunks_parallelized
+            if self.threads > 1 and len(coords_list) >= 4 * self.threads
+            else compute_chunks_sequential
+        )
+        self.last_compute_threads = self.threads if compute_batch is compute_chunks_parallelized else 1
+        counts = compute_batch(grids, outputs)
+        self.chunks = {
+            coords: outputs[index]
+            for index, coords in enumerate(coords_list)
+            if counts[index] > 0
+        }
+
     def step(self) -> None:
+        started = perf_counter()
         self._step()
         self.generations += 1
 
         if self.generations % 100 == 0:
             self._rewind_chunks = {coords: chunk.copy() for coords, chunk in self.chunks.items()}
             self._rewind_generations = self.generations
+
+        steps, cells, seconds = self.performance_totals
+        self.performance_totals = (
+            steps + 1,
+            cells + self.last_evaluated_cells,
+            seconds + perf_counter() - started,
+        )
 
     def fast_forward(self, generations: int, progress_callback=None, history_callback=None) -> None:
         generations = max(0, generations)
@@ -301,6 +360,9 @@ class InfiniteLifeEngine:
     def reset(self) -> None:
         self.chunks.clear()
         self.generations = 0
+        self.performance_totals = (0, 0, 0.0)
+        self.last_evaluated_cells = 0
+        self.last_compute_threads = 1
         self._rewind_chunks = {}
         self._rewind_generations = 0
 

@@ -18,21 +18,36 @@ class FastForwardWorker(QThread):
     def __init__(self, engine: InfiniteLifeEngine, generations: int) -> None:
         super().__init__()
         self.generations = generations
+        self.chunk_size = engine.chunk_size
+        self.parallel = engine.parallel
+        self.threads = engine.threads
+        self.worker_engine = None
 
         # we use a temp snapshot to prevent ui showing the grid while loading
         self.snapshot = engine.create_snapshot()
 
     def run(self) -> None:
         history = []
+        last_progress = time.perf_counter()
+
+        def report_progress(completed, total):
+            nonlocal last_progress
+            now = time.perf_counter()
+            if completed == total or now - last_progress >= 0.05:
+                self.progress_changed.emit(completed, total)
+                last_progress = now
 
         def collect_history(generation: int, cell_count: int) -> None:
             history.append((generation, cell_count))
 
-        worker_engine = InfiniteLifeEngine()
+        worker_engine = InfiniteLifeEngine(
+            chunk_size=self.chunk_size, parallel=self.parallel, threads=self.threads
+        )
         worker_engine.from_snapshot(snapshot=self.snapshot)
+        self.worker_engine = worker_engine
         worker_engine.fast_forward(
             self.generations,
-            progress_callback=self.progress_changed.emit,
+            progress_callback=report_progress,
             history_callback=collect_history,
         )
 
@@ -78,10 +93,12 @@ class LifeWidget(BaseGridWidget):
     graph_point_added = Signal(int, int)
     graph_batch_ready = Signal(object)
     notification_requested = Signal(str, str, str, int)
+    playback_changed = Signal(bool)
 
     def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
         super().__init__(engine=engine, parent=parent)
         self.running = True
+        self.playback_interval_ms = 100
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -135,9 +152,20 @@ class LifeWidget(BaseGridWidget):
                 self.first_generation_worker.start()
                 return
 
-            self.engine.step()
-            cell_count = self.engine.count_living_cells()
-            self.graph_point_added.emit(self.engine.generations, cell_count)
+            if self.playback_interval_ms == 0:
+                # Keep simulation throughput independent of chart repaint rate.
+                deadline = time.perf_counter() + 0.008
+                history = []
+                while True:
+                    self.engine.step()
+                    history.append((self.engine.generations, self.engine.count_living_cells()))
+                    if time.perf_counter() >= deadline or len(history) >= 256:
+                        break
+                self.graph_batch_ready.emit(history)
+            else:
+                self.engine.step()
+                cell_count = self.engine.count_living_cells()
+                self.graph_point_added.emit(self.engine.generations, cell_count)
             self.generation_updated.emit(self.engine.generations)
             self.update()
 
@@ -171,10 +199,13 @@ class LifeWidget(BaseGridWidget):
             )
             return
 
+        self.playback_interval_ms = interval_ms
+        # No delay batches generations, but yields to mouse/paint events.
+        timer_interval = max(1, interval_ms)
         if self.running:
-            self.timer.start(interval_ms)
+            self.timer.start(timer_interval)
         else:
-            self.timer.setInterval(interval_ms)
+            self.timer.setInterval(timer_interval)
 
     def toggle_pause(self) -> None:
         if self.fast_forward_in_progress:
@@ -186,6 +217,7 @@ class LifeWidget(BaseGridWidget):
             return
 
         self.running = not self.running
+        self.playback_changed.emit(self.running)
 
     def keyPressEvent(self, event):
         if self.fast_forward_in_progress:

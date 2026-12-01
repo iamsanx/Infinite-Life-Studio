@@ -104,6 +104,10 @@ class MainWindow(QMainWindow):
             self.life_view.set_engine(tab.engine)
 
         self._set_active_sidebar(tab.type)
+        if tab.type == "simulation":
+            self.sidebar.bind_simulation(self.life_view, tab.number)
+        elif tab.type == "studio":
+            self.sidebar.bind_editor(self.life_view, tab.number)
         self.current_life_widget = self.life_view if isinstance(self.life_view, (LifeWidget, EditorWidget)) else None
         self.editing = tab.type == "studio"
 
@@ -128,7 +132,6 @@ class MainWindow(QMainWindow):
 
     def _create_simulation_sidebar(self) -> SimulationSidebarWidget:
         sidebar = SimulationSidebarWidget(self)
-        sidebar.seed_entered.connect(self.on_seed_entered)
         sidebar.editor_mode_requested.connect(self.enter_editor_mode)
         sidebar.reset_requested.connect(self.handle_reset_requested)
         sidebar.rewind_requested.connect(self.handle_rewind_requested)
@@ -143,13 +146,12 @@ class MainWindow(QMainWindow):
         life_widget.graph_point_added.connect(sidebar.update_graph)
         life_widget.graph_batch_ready.connect(sidebar.update_graph_batch)
         life_widget.notification_requested.connect(self._show_notification)
+        life_widget.playback_changed.connect(sidebar.refresh_pause_button)
 
         sidebar.toggle_pause_requested.connect(life_widget.toggle_pause)
+        sidebar.toggle_pause_requested.connect(sidebar.refresh_pause_button)
         sidebar.center_camera_requested.connect(life_widget.center_on_activity)
         sidebar.fast_forward_requested.connect(life_widget.perform_fast_forward)
-        sidebar.grid_lines_toggled.connect(life_widget.set_grid_lines)
-        sidebar.speed_change_requested.connect(life_widget.change_speed)
-        sidebar.speed_slider.setEnabled(True)
 
     def _create_editor_sidebar(self, editor_widget: EditorWidget) -> EditorSidebarWidget:
         sidebar = EditorSidebarWidget(self)
@@ -160,19 +162,14 @@ class MainWindow(QMainWindow):
         sidebar.export_and_start_requested.connect(editor_widget.export_and_start_pattern)
         sidebar.export_requested.connect(editor_widget.export_pattern)
         sidebar.eraser_requested.connect(editor_widget.toggle_eraser)
+        sidebar.draw_requested.connect(lambda: editor_widget.set_eraser(False))
+        editor_widget.tool_changed.connect(sidebar.sync_tools)
         sidebar.reset_requested.connect(editor_widget.reset_grid)
 
         editor_widget.pattern_exported_and_started.connect(self.start_simulation_with_pattern)
         editor_widget.notification_requested.connect(self._show_notification)
         return sidebar
 
-    def on_seed_entered(self, seed_value: int) -> None:
-        engine = InfiniteLifeEngine()
-        engine.from_seed(seed=seed_value)
-        tab = self.tabs_manager.current
-        tab.engine = engine
-        self._render_tab(self.tabs_manager.current)
-            
     def handle_reset_requested(self) -> None:
         if self.current_life_widget and not self.editing:
             self.tabs_manager.current.engine.reset()
@@ -203,6 +200,7 @@ class MainWindow(QMainWindow):
         
         self.current_life_widget.engine.rewind()
         self.current_life_widget.running = False
+        self.sidebar.refresh_pause_button()
 
         self.current_life_widget.update()
         self.sidebar.update_generation_label(self.current_life_widget.engine.generations)

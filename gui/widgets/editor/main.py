@@ -27,6 +27,7 @@ class EditorWidget(BaseGridWidget):
     generation_updated = Signal(int)
     pattern_exported_and_started = Signal(object)
     notification_requested = Signal(str, str, str, int)
+    tool_changed = Signal(bool)
 
     def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
         super().__init__(engine=engine, parent=parent)
@@ -50,6 +51,7 @@ class EditorWidget(BaseGridWidget):
         self.pending_pattern = None
         self.erasing = False
         self.left_drag = False
+        self.tool_changed.emit(False)
 
     def tick(self) -> None:
         if self.running:
@@ -81,8 +83,6 @@ class EditorWidget(BaseGridWidget):
         super().center_on_activity()
 
     def draw_pending_pattern(self, painter: QPainter) -> None:
-        self.setFocus() # give the focus back to the good widget after selecting a pending pattern
-
         h, w = self.pending_pattern.shape
         
         mouse_pos = self.mapFromGlobal(self.cursor().pos())
@@ -207,8 +207,10 @@ class EditorWidget(BaseGridWidget):
             self.update()
 
     def load_pattern(self, pattern_path: str) -> None:
+        self.set_eraser(False)
         self.pending_pattern = IFSTHelper(pattern_path).grid
         self.setCursor(Qt.CrossCursor)
+        self.setFocus()
         self.update()
         self._notify(
             title="Info",
@@ -230,7 +232,8 @@ class EditorWidget(BaseGridWidget):
         self.pattern_exported_and_started.emit(snapshot)
 
     def export_pattern(self) -> None:
-        pattern = self.engine.extract_pattern()
+        bounds = self.engine.get_living_bounds()
+        pattern = self.engine.extract_pattern(bounds) if bounds is not None else None
         if pattern is None:
             QMessageBox.warning(self, "No Cells", "No alive cells to export!")
             return
@@ -255,9 +258,7 @@ class EditorWidget(BaseGridWidget):
             )
 
     def toggle_eraser(self) -> None:
-        self.erasing = not self.erasing
-        self.setCursor(Qt.CrossCursor if self.erasing else Qt.ArrowCursor)
-        self.update()
+        self.set_eraser(not self.erasing)
 
         if random.randint(1, 6) == 1: # 1/6 chance of displaying this popup
             self._notify(
@@ -266,8 +267,16 @@ class EditorWidget(BaseGridWidget):
                 type="info",
             )
 
+    def set_eraser(self, enabled: bool) -> None:
+        self.erasing = enabled
+        self.pending_pattern = None
+        self.setCursor(Qt.CrossCursor if enabled else Qt.ArrowCursor)
+        self.tool_changed.emit(enabled)
+        self.update()
+
     def reset_grid(self) -> None:
         self.running = False
+        self.set_eraser(False)
         
         self.engine.reset()
         self.update()
