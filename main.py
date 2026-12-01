@@ -1,15 +1,23 @@
 from PySide6.QtWidgets import QApplication
 from gui.main import MainWindow
+from gui.splash import SplashScreen
 
 import sys
 
 class App:
     def __init__(self):
         self.app = QApplication(sys.argv)
+        self.splash = SplashScreen()
+        self.window = None
+        self.splash.finished.connect(self._show_main_window)
+
+    def _show_main_window(self):
         self.window = MainWindow()
+        self.window.showMaximized()
+        self.splash.close()
 
     def run(self):
-        self.window.showMaximized()
+        self.splash.start()
         sys.exit(self.app.exec())
 
 if __name__ == "__main__":

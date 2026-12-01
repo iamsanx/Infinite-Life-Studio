@@ -38,6 +38,27 @@ class FastForwardWorker(QThread):
         self.state_ready.emit(worker_engine.create_snapshot(), history)
 
 
+class FirstGenerationWorker(QThread):
+    state_ready = Signal(Snapshot)
+
+    def __init__(self, engine: InfiniteLifeEngine) -> None:
+        super().__init__()
+        self.snapshot = engine.create_snapshot()
+        self.chunk_size = engine.chunk_size
+        self.parallel = engine.parallel
+        self.threads = engine.threads
+
+    def run(self) -> None:
+        worker_engine = InfiniteLifeEngine(
+            chunk_size=self.chunk_size,
+            parallel=self.parallel,
+            threads=self.threads,
+        )
+        worker_engine.from_snapshot(self.snapshot)
+        worker_engine.step()
+        self.state_ready.emit(worker_engine.create_snapshot())
+
+
 class LifeWidget(BaseGridWidget):
     """
     Simulation view for Infinite Life Studio.
@@ -67,17 +88,55 @@ class LifeWidget(BaseGridWidget):
         self.fast_forward_in_progress = False
         self.was_running_before_fast_forward = False
         self.progress_dialog = None
+        self.first_generation_pending = True
+        self.first_generation_dialog = None
+        self.first_generation_worker = None
 
     def interactions_enabled(self) -> bool:
         return not self.fast_forward_in_progress
 
     def tick(self) -> None:
         if self.running:
+            if self.first_generation_pending:
+                self.first_generation_pending = False
+                self.timer.stop()
+                self.first_generation_dialog = QProgressDialog(
+                    "Engine is loading...", None, 0, 0, self
+                )
+                self.first_generation_dialog.setWindowTitle("Starting simulation")
+                self.first_generation_dialog.setWindowModality(Qt.WindowModal)
+                self.first_generation_dialog.setCancelButton(None)
+                self.first_generation_dialog.setMinimumDuration(0)
+                self.first_generation_dialog.setAutoClose(False)
+                self.first_generation_dialog.setAutoReset(False)
+                self.first_generation_dialog.show()
+
+                self.first_generation_worker = FirstGenerationWorker(self.engine)
+                self.first_generation_worker.state_ready.connect(self.on_first_generation_ready)
+                self.first_generation_worker.start()
+                return
+
             self.engine.step()
             cell_count = self.engine.count_living_cells()
             self.graph_point_added.emit(self.engine.generations, cell_count)
             self.generation_updated.emit(self.engine.generations)
             self.update()
+
+    def on_first_generation_ready(self, snapshot: Snapshot) -> None:
+        self.engine.restore(snapshot)
+        dialog = self.first_generation_dialog
+        self.first_generation_dialog = None
+        if dialog is not None:
+            dialog.close()
+            dialog.deleteLater()
+
+        cell_count = self.engine.count_living_cells()
+        self.graph_point_added.emit(self.engine.generations, cell_count)
+        self.generation_updated.emit(self.engine.generations)
+        self.update()
+
+        if self.running:
+            self.timer.start()
 
     def _notify(self, title: str, text: str, type: str = "info", duration: int = 3000) -> None:
         self.notification_requested.emit(title, text, type, duration)
