@@ -1,0 +1,6 @@
+numba==0.64.0
+numpy==2.4.3
+pyqtgraph==0.14.0
+pyside6==6.10.2
+qtawesome==1.4.1
+shiboken6==6.10.2
