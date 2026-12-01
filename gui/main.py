@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout
+from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout
 from PySide6.QtGui import QIcon
 from typing import Optional
 from pathlib import Path
@@ -8,14 +8,14 @@ from gui.widgets.editor.main import EditorWidget
 
 from gui.widgets.sidebars.simulation import SimulationSidebarWidget
 from gui.widgets.sidebars.editor import EditorSidebarWidget
+
 from gui.systems.toast import ToastManager
+from gui.systems.tabs import TabsManager
 
-from gui.ui.views.placeholder import PlaceholderView
+from gui.ui.views.welcome import WelcomeView
 
-from .utils import replace_sidebar, replace_life_view
 from models.snapshot import Snapshot
 
-import numpy as np
 
 base = Path(__file__).resolve().parents[1]
 icon = base / "assets" / "images" / "icon.png"
@@ -36,15 +36,26 @@ class MainWindow(QMainWindow):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
-        self.main_layout = QHBoxLayout(central_widget)
+        self.tabs_manager = TabsManager()
+
+        self.main_layout = QHBoxLayout()
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        self.sidebar = self._create_simulation_sidebar()
-        self.main_layout.addWidget(self.sidebar)
+        self.tabs_manager.current_changed.connect(self._render_tab)
 
-        self.life_view = PlaceholderView(self)
+        self.sidebar = None
+        self.life_view = WelcomeView(self)
+        self.life_view.seed_entered.connect(self._open_simulation_tab)
+        self.life_view.editor_mode_requested.connect(self._open_studio_tab)
         self.main_layout.addWidget(self.life_view)
+
+        app_layout = QVBoxLayout()
+        app_layout.setContentsMargins(0, 0, 0, 0)
+        app_layout.setSpacing(0)
+        app_layout.addWidget(self.tabs_manager)
+        app_layout.addLayout(self.main_layout, 1)
+        central_widget.setLayout(app_layout)
 
         self.toast_manager = ToastManager(self)
         self.toast_manager.resize(self.size())
@@ -62,6 +73,58 @@ class MainWindow(QMainWindow):
             type=type,
             duration=duration,
         )
+
+    def _add_tab(self, tab_type: str):
+        return self.tabs_manager.add(tab_type)
+
+    def _open_simulation_tab(self, seed_value: int) -> None:
+        tab = self._add_tab("simulation")
+        tab.engine.from_seed(seed=seed_value)
+        self._render_tab(tab)
+
+    def _open_studio_tab(self) -> None:
+        self._add_tab("studio")
+
+    def _render_tab(self, tab) -> None:
+        desired = {"welcome": WelcomeView, "simulation": LifeWidget, "studio": EditorWidget}[tab.type]
+
+        if not isinstance(self.life_view, desired):
+            self.main_layout.removeWidget(self.life_view)
+            self.life_view.deleteLater()
+            if tab.type == "welcome":
+                self.life_view = WelcomeView(self)
+                self.life_view.seed_entered.connect(self._open_simulation_tab)
+                self.life_view.editor_mode_requested.connect(self._open_studio_tab)
+            elif tab.type == "simulation":
+                self.life_view = LifeWidget(engine=tab.engine)
+            else:
+                self.life_view = EditorWidget(engine=tab.engine)
+            self.main_layout.addWidget(self.life_view, 1)
+        elif tab.engine is not None and isinstance(self.life_view, (LifeWidget, EditorWidget)):
+            self.life_view.set_engine(tab.engine)
+
+        self._set_active_sidebar(tab.type)
+        self.current_life_widget = self.life_view if isinstance(self.life_view, (LifeWidget, EditorWidget)) else None
+        self.editing = tab.type == "studio"
+
+    def _set_active_sidebar(self, tab_type: str) -> None:
+        sidebar_type = None if tab_type == "welcome" else (EditorSidebarWidget if tab_type == "studio" else SimulationSidebarWidget)
+        if (self.sidebar is None and sidebar_type is None) or (
+            self.sidebar is not None and type(self.sidebar) is sidebar_type
+        ):
+            return
+        if self.sidebar is not None:
+            self.main_layout.removeWidget(self.sidebar)
+            self.sidebar.deleteLater()
+            self.sidebar = None
+        if sidebar_type is EditorSidebarWidget:
+            self.sidebar = self._create_editor_sidebar(self.life_view)
+        elif sidebar_type is SimulationSidebarWidget:
+            self.sidebar = self._create_simulation_sidebar()
+            if isinstance(self.life_view, LifeWidget):
+                self._connect_simulation(self.sidebar, self.life_view)
+        if self.sidebar is not None:
+            self.main_layout.insertWidget(0, self.sidebar)
 
     def _create_simulation_sidebar(self) -> SimulationSidebarWidget:
         sidebar = SimulationSidebarWidget(self)
@@ -106,16 +169,14 @@ class MainWindow(QMainWindow):
     def on_seed_entered(self, seed_value: int) -> None:
         engine = InfiniteLifeEngine()
         engine.from_seed(seed=seed_value)
-        new_life_widget = LifeWidget(engine=engine)
-        self.current_life_widget = new_life_widget
-
-        self._connect_simulation(self.sidebar, new_life_widget)
-        replace_life_view(self, new_life_widget)
+        tab = self.tabs_manager.current
+        tab.engine = engine
+        self._render_tab(self.tabs_manager.current)
             
     def handle_reset_requested(self) -> None:
         if self.current_life_widget and not self.editing:
-            replace_life_view(self, PlaceholderView(self))
-            self.current_life_widget = None
+            self.tabs_manager.current.engine.reset()
+            self.current_life_widget.update()
             self.sidebar.update_generation_label(0)
             self.main_layout.update()
         elif self.editing:
@@ -164,14 +225,10 @@ class MainWindow(QMainWindow):
         )
         engine = InfiniteLifeEngine(editing=True)
         engine.from_snapshot(snapshot=snapshot)
-
-        editor_widget = EditorWidget(engine=engine)
-        self.editor_sidebar = self._create_editor_sidebar(editor_widget)
-
-        replace_sidebar(self, self.editor_sidebar)
-        replace_life_view(self, editor_widget)
-        self.current_life_widget = editor_widget
-        self.editing = True
+        tab = self.tabs_manager.current
+        self.tabs_manager.rename(tab, "studio")
+        tab.engine = engine
+        self._render_tab(tab)
         
     def exit_editor_mode(self, engine: Optional[InfiniteLifeEngine] = None) -> None:
         if not self.editing:
@@ -182,24 +239,13 @@ class MainWindow(QMainWindow):
             )
             return 
         
-        self.editing = False
-
-        new_sidebar = self._create_simulation_sidebar()
-        replace_sidebar(self, new_sidebar)
-
+        tab = self.tabs_manager.current
+        self.tabs_manager.rename(tab, "simulation")
         if engine is not None:
-            new_life_widget = LifeWidget(engine=engine)
-            self.current_life_widget = new_life_widget
-
-            self._connect_simulation(self.sidebar, new_life_widget)
-
-            replace_life_view(self, new_life_widget)
-        else:
-            replace_life_view(self, PlaceholderView(self))
-            self.current_life_widget = None
-
-        self.main_layout.update()
-        self.editing = False
+            tab.engine = engine
+        elif tab.engine is None:
+            tab.engine = InfiniteLifeEngine()
+        self._render_tab(tab)
     
     def start_simulation_with_pattern(self, snapshot: Snapshot) -> None:
         engine = InfiniteLifeEngine()

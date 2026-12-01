@@ -45,6 +45,12 @@ class EditorWidget(BaseGridWidget):
     def _notify(self, title: str, text: str, type: str = "info", duration: int = 3000) -> None:
         self.notification_requested.emit(title, text, type, duration)
 
+    def set_engine(self, engine: InfiniteLifeEngine) -> None:
+        super().set_engine(engine)
+        self.pending_pattern = None
+        self.erasing = False
+        self.left_drag = False
+
     def tick(self) -> None:
         if self.running:
             self.engine.step()

@@ -55,6 +55,11 @@ class BaseGridWidget(QWidget):
     def interactions_enabled(self) -> bool:
         return True
 
+    def set_engine(self, engine: InfiniteLifeEngine) -> None:
+        self.engine = engine
+        BaseGridWidget.center_on_activity(self)
+        self.update()
+
 
     def paintEvent(self, event):
         painter = QPainter(self)

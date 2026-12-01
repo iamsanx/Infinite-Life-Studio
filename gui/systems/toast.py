@@ -3,9 +3,8 @@ from PySide6.QtGui import QColor, QPainter, QBrush, QPainterPath, QFont, QFontMe
 
 from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QRectF
 
-from ..fonts import application_font
+from ..fonts import application_font, awesome_icon
 
-import qtawesome as qta
 import time
 
 class ToastItem(QGraphicsItem):
@@ -27,7 +26,7 @@ class ToastItem(QGraphicsItem):
         type_data = types.get(type, types["info"])
         self.accent_color = QColor(type_data["color"])
         self.background_color = QColor("#1E1E1E")
-        self.icon = qta.icon(type_data["icon"], color=type_data["color"])
+        self.icon = awesome_icon(type_data["icon"], type_data["color"])
 
         self.padding_h = 15
         self.padding_v = 10

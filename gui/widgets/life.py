@@ -1,5 +1,6 @@
 from PySide6.QtWidgets import QWidget, QProgressDialog
 from PySide6.QtCore import QTimer, Qt, QThread, Signal
+from shiboken6 import isValid
 
 from models.snapshot import Snapshot
 
@@ -88,12 +89,27 @@ class LifeWidget(BaseGridWidget):
         self.fast_forward_in_progress = False
         self.was_running_before_fast_forward = False
         self.progress_dialog = None
+        self.engine_revision = 0
         self.first_generation_pending = True
         self.first_generation_dialog = None
         self.first_generation_worker = None
 
     def interactions_enabled(self) -> bool:
         return not self.fast_forward_in_progress
+
+    def set_engine(self, engine: InfiniteLifeEngine) -> None:
+        self.engine_revision += 1
+        self.fast_forward_in_progress = False
+        self.first_generation_pending = False
+        for attr in ("progress_dialog", "first_generation_dialog"):
+            dialog = getattr(self, attr)
+            setattr(self, attr, None)
+            if dialog is not None and isValid(dialog):
+                dialog.close()
+                dialog.deleteLater()
+        super().set_engine(engine)
+        self.running = True
+        self.timer.start()
 
     def tick(self) -> None:
         if self.running:
@@ -112,7 +128,10 @@ class LifeWidget(BaseGridWidget):
                 self.first_generation_dialog.show()
 
                 self.first_generation_worker = FirstGenerationWorker(self.engine)
-                self.first_generation_worker.state_ready.connect(self.on_first_generation_ready)
+                revision = self.engine_revision
+                self.first_generation_worker.state_ready.connect(
+                    lambda snapshot, rev=revision: self.on_first_generation_ready(snapshot, rev)
+                )
                 self.first_generation_worker.start()
                 return
 
@@ -122,11 +141,13 @@ class LifeWidget(BaseGridWidget):
             self.generation_updated.emit(self.engine.generations)
             self.update()
 
-    def on_first_generation_ready(self, snapshot: Snapshot) -> None:
+    def on_first_generation_ready(self, snapshot: Snapshot, revision: int | None = None) -> None:
+        if revision is not None and revision != self.engine_revision:
+            return
         self.engine.restore(snapshot)
         dialog = self.first_generation_dialog
         self.first_generation_dialog = None
-        if dialog is not None:
+        if dialog is not None and isValid(dialog):
             dialog.close()
             dialog.deleteLater()
 
@@ -200,8 +221,13 @@ class LifeWidget(BaseGridWidget):
         self.progress_dialog.show()
         
         self.worker = FastForwardWorker(self.engine, gens)
-        self.worker.progress_changed.connect(self.on_fast_forward_progress)
-        self.worker.state_ready.connect(self.on_fast_forward_finished)
+        revision = self.engine_revision
+        self.worker.progress_changed.connect(
+            lambda completed, total, rev=revision: self.on_fast_forward_progress(completed, total, rev)
+        )
+        self.worker.state_ready.connect(
+            lambda snapshot, history, rev=revision: self.on_fast_forward_finished(snapshot, history, rev)
+        )
         self.worker.start()
 
         self._notify(
@@ -211,23 +237,31 @@ class LifeWidget(BaseGridWidget):
             duration=4000,
         )
 
-    def on_fast_forward_progress(self, completed: int, total: int) -> None:
+    def on_fast_forward_progress(self, completed: int, total: int, revision: int | None = None) -> None:
+        if revision is not None and revision != self.engine_revision:
+            return
         dialog = self.progress_dialog
-        if dialog is None or not self.fast_forward_in_progress:
+        if dialog is None or not isValid(dialog) or not self.fast_forward_in_progress:
+            self.progress_dialog = None
             return
 
         dialog.setValue(completed)
         dialog.setLabelText(f"Calculating generations... {completed} / {total}")
 
-    def on_fast_forward_finished(self, snapshot: Snapshot, history: object) -> None:
+    def on_fast_forward_finished(
+        self, snapshot: Snapshot, history: object, revision: int | None = None
+    ) -> None:
+        if revision is not None and revision != self.engine_revision:
+            return
         self.engine.restore(snapshot)
         self.fast_forward_in_progress = False
 
-        if self.progress_dialog is not None:
-            self.progress_dialog.setValue(self.progress_dialog.maximum())
-            self.progress_dialog.close()
-            self.progress_dialog.deleteLater()
-            self.progress_dialog = None
+        dialog = self.progress_dialog
+        self.progress_dialog = None
+        if dialog is not None and isValid(dialog):
+            dialog.setValue(dialog.maximum())
+            dialog.close()
+            dialog.deleteLater()
 
         if history:
             self.graph_batch_ready.emit(history)

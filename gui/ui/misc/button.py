@@ -1,7 +1,7 @@
 
 from PySide6.QtWidgets import QPushButton, QFrame, QLabel, QVBoxLayout
 from PySide6.QtCore import Qt, QTimer, QPoint
-import qtawesome as qta
+from gui.fonts import awesome_icon
 
 
 class Button(QPushButton):
@@ -109,14 +109,15 @@ class PrimaryButton(Button):
     def __init__(self, text: str, icon: str, onclick, hint: str | None = None, hint_position: str = "above"):
         super().__init__(text, icon, onclick, hint, hint_position)
 
-        self.setIcon(qta.icon(self.icon_name, color="#1e1e1e"))
+        self.setIcon(awesome_icon(self.icon_name, "#1e1e1e"))
         self.setStyleSheet("""
             QPushButton {
                 background-color: #FFC0CB;
                 color: #1e1e1e;
                 border: none;
                 border-radius: 6px;
-                padding: 8px 12px;
+                padding: 5px 8px;
+                font-size: 11px;
             }
 
             QPushButton:hover {
@@ -133,18 +134,19 @@ class SecondaryButton(Button):
     def __init__(self, text: str, icon: str, onclick, hint: str | None = None, hint_position: str = "above"):
         super().__init__(text, icon, onclick, hint, hint_position)
 
-        self.setIcon(qta.icon(self.icon_name, color="#FFC0CB"))
+        self.setIcon(awesome_icon(self.icon_name, "#FFC0CB"))
         self.setStyleSheet("""
             QPushButton {
-                background-color: transparent;
-                color: #FFC0CB;
+                background-color: #222222;
+                color: #EEEEEE;
                 border: none;
                 border-radius: 6px;
-                padding: 8px 12px;
+                padding: 5px 8px;
+                font-size: 11px;
             }
 
             QPushButton:hover {
-                background-color: #333333;
+                background-color: #303030;
             }
 
             QPushButton:pressed {

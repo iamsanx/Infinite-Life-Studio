@@ -7,7 +7,7 @@ from ...ui.texts.title import Title
 
 from ...ui.misc.separator import Separator
 
-import qtawesome as qta
+from gui.fonts import awesome_icon
 import os
 
 base = Path(__file__).resolve().parents[3]
@@ -74,7 +74,7 @@ class EditorSidebarWidget(QFrame):
         layout.addWidget(image, alignment=Qt.AlignCenter)
         
         self.btn_editor_mode = QPushButton("Exit Editor Mode")
-        self.btn_editor_mode.setIcon(qta.icon("fa6s.arrow-right-from-bracket", color="#1e1e1e"))
+        self.btn_editor_mode.setIcon(awesome_icon("fa6s.arrow-right-from-bracket", "#1e1e1e"))
         self.btn_editor_mode.setStyleSheet("background-color: #FFC0CB; color: #1e1e1e;")
         self.btn_editor_mode.clicked.connect(self.editor_mode_exited.emit)
         layout.addWidget(self.btn_editor_mode)
@@ -84,17 +84,17 @@ class EditorSidebarWidget(QFrame):
         layout.addSpacing(10)
         
         self.btn_reset = QPushButton("Reset")
-        self.btn_reset.setIcon(qta.icon("fa6s.trash-arrow-up", color="#FFC0CB"))
+        self.btn_reset.setIcon(awesome_icon("fa6s.trash-arrow-up", "#FFC0CB"))
         self.btn_reset.clicked.connect(self.reset_requested.emit)
         layout.addWidget(self.btn_reset)
 
         self.btn_eraser = QPushButton("Eraser")
-        self.btn_eraser.setIcon(qta.icon("fa6s.eraser", color="#FFC0CB"))
+        self.btn_eraser.setIcon(awesome_icon("fa6s.eraser", "#FFC0CB"))
         self.btn_eraser.clicked.connect(self.eraser_requested.emit)
         layout.addWidget(self.btn_eraser)
 
         self.btn_clear = QPushButton("Center camera")
-        self.btn_clear.setIcon(qta.icon("fa6s.crosshairs", color="#FFC0CB"))
+        self.btn_clear.setIcon(awesome_icon("fa6s.crosshairs", "#FFC0CB"))
         self.btn_clear.clicked.connect(self.center_camera_requested.emit)
         layout.addWidget(self.btn_clear)
         
@@ -120,13 +120,13 @@ class EditorSidebarWidget(QFrame):
         layout.addSpacing(10)
 
         self.btn_export_and_start = QPushButton("Start simulation")
-        self.btn_export_and_start.setIcon(qta.icon("fa6s.circle-play", color="#1e1e1e"))
+        self.btn_export_and_start.setIcon(awesome_icon("fa6s.circle-play", "#1e1e1e"))
         self.btn_export_and_start.setStyleSheet("background-color: #FFC0CB; color: #1e1e1e;")
         self.btn_export_and_start.clicked.connect(self.export_and_start_requested.emit)
         layout.addWidget(self.btn_export_and_start, alignment=Qt.AlignBottom)
 
         self.btn_export = QPushButton("Export as .ifst")
-        self.btn_export.setIcon(qta.icon("fa6s.file-export", color="#FFC0CB"))
+        self.btn_export.setIcon(awesome_icon("fa6s.file-export", "#FFC0CB"))
         self.btn_export.clicked.connect(self.export_requested.emit)
         layout.addWidget(self.btn_export)
 
