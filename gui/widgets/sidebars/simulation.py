@@ -59,7 +59,6 @@ class SimulationSidebarWidget(QFrame):
                 color: #ffffff;
                 background-color: transparent;
                 border: none;
-                font-family: 'Segoe UI', sans-serif;
             }
 
             QPushButton {
@@ -69,7 +68,6 @@ class SimulationSidebarWidget(QFrame):
                 padding: 8px;
                 border-radius: 4px;
                 font-weight: bold;
-                font-family: 'Segoe UI', sans-serif;
                 min-height: 20px;
             }
 
@@ -150,7 +148,7 @@ class SimulationSidebarWidget(QFrame):
         self.reset_btn = SecondaryButton("Reset Simulation", "fa6s.rotate", self.reset_requested.emit).create()
         main_layout.addWidget(self.reset_btn)
 
-        self.btn_pause = SecondaryButton("Pause", "fa6s.pause", self.toggle_pause_requested.emit).create()
+        self.btn_pause = SecondaryButton("Pause", "fa6s.pause", self.toggle_pause_requested.emit, hint="mettre en pause smr").create()
         main_layout.addWidget(self.btn_pause)
         
         self.btn_center = SecondaryButton("Center camera", "fa6s.crosshairs", self.center_camera_requested.emit).create()

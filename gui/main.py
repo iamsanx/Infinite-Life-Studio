@@ -160,7 +160,7 @@ class MainWindow(QMainWindow):
         snapshot = (
             self.current_life_widget.engine.create_snapshot()
             if self.current_life_widget is not None
-            else None
+            else Snapshot(chunks={}, generations=0, rewind_chunks={}, rewind_generations=0)
         )
         engine = InfiniteLifeEngine(editing=True)
         engine.from_snapshot(snapshot=snapshot)

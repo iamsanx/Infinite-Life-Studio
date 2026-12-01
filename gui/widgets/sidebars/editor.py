@@ -37,7 +37,6 @@ class EditorSidebarWidget(QFrame):
                 color: #ffffff;
                 background-color: transparent;
                 border: none;
-                font-family: 'Segoe UI', sans-serif;
             }
             QPushButton {
                 background-color: #333333;
@@ -46,7 +45,6 @@ class EditorSidebarWidget(QFrame):
                 padding: 8px;
                 border-radius: 4px;
                 font-weight: bold;
-                font-family: 'Segoe UI', sans-serif;
                 min-height: 20px;
             }
             QPushButton:hover {

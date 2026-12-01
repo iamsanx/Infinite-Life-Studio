@@ -3,6 +3,8 @@ from PySide6.QtGui import QColor, QPainter, QBrush, QPainterPath, QFont, QFontMe
 
 from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QRectF
 
+from ..fonts import application_font
+
 import qtawesome as qta
 import time
 
@@ -33,9 +35,9 @@ class ToastItem(QGraphicsItem):
         self.accent_width = 6
         self.icon_size = 22
         
-        self.title_font = QFont("Segoe UI", 11)
+        self.title_font = application_font(11)
         self.title_font.setBold(True)
-        self.text_font = QFont("Segoe UI", 9)
+        self.text_font = application_font(9)
         
         max_text_width = 400 - self.accent_width - (self.padding_h * 2) - self.icon_size - self.spacing
         

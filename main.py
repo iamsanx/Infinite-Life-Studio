@@ -1,12 +1,14 @@
 from PySide6.QtWidgets import QApplication
 from gui.main import MainWindow
 from gui.splash import SplashScreen
+from gui.fonts import load_application_font
 
 import sys
 
 class App:
     def __init__(self):
         self.app = QApplication(sys.argv)
+        load_application_font(self.app)
         self.splash = SplashScreen()
         self.window = None
         self.splash.finished.connect(self._show_main_window)

@@ -5,6 +5,8 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
+from .fonts import application_font
+
 
 BASE = Path(__file__).resolve().parents[1]
 LOGO = BASE / "assets" / "images" / "logo.svg"
@@ -88,19 +90,19 @@ class SplashScreen(QWidget):
             self.logo.render(painter, logo_rect)
 
         painter.setPen(QColor("#eee8eb"))
-        title_font = QFont("Segoe UI", 10)
+        title_font = application_font(10)
         title_font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(title_font)
         painter.drawText(48, 354, "INFINITE LIFE STUDIO")
 
         painter.setPen(QColor("#8c878d"))
-        detail_font = QFont("Segoe UI", 9)
+        detail_font = application_font(9)
         painter.setFont(detail_font)
         stages = ("Preparing the grid", "Loading engine", "Ready to explore !")
         stage = min(self.elapsed // 700, len(stages) - 1)
         painter.drawText(48, 380, stages[stage])
 
-        percent_font = QFont("Segoe UI", 9)
+        percent_font = application_font(9)
         percent_font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(percent_font)
         painter.setPen(QColor("#ffc0cb"))
@@ -115,7 +117,7 @@ class SplashScreen(QWidget):
         painter.drawRoundedRect(fill, 3, 3)
 
         painter.setPen(QColor("#666169"))
-        footer_font = QFont("Segoe UI", 8)
+        footer_font = application_font(8)
         painter.setFont(footer_font)
         painter.drawText(48, 458, "A cellular world, ready to grow.")
         painter.end()
