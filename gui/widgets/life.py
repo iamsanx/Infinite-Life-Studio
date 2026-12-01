@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QWidget, QMainWindow, QProgressDialog
+from PySide6.QtWidgets import QWidget, QProgressDialog
 from PySide6.QtCore import QTimer, Qt, QThread, Signal
 
 from models.snapshot import Snapshot
@@ -44,7 +44,7 @@ class LifeWidget(BaseGridWidget):
 
     LifeWidget extends BaseGridWidget with runtime simulation behavior:
     - advances the engine on a timer
-    - updates the sidebar graph and generation counter
+    - emits generation and graph data for presentation widgets
     - handles pause and speed changes
     - runs fast-forward work in a background thread with progress feedback
 
@@ -53,10 +53,12 @@ class LifeWidget(BaseGridWidget):
     """
 
     generation_updated = Signal(int)
+    graph_point_added = Signal(int, int)
+    graph_batch_ready = Signal(object)
+    notification_requested = Signal(str, str, str, int)
 
-    def __init__(self, engine: InfiniteLifeEngine, window: QMainWindow, sidebar: QWidget) -> None:
-        super().__init__(engine=engine, window=window)
-        self.sidebar = sidebar
+    def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
+        super().__init__(engine=engine, parent=parent)
         self.running = True
 
         self.timer = QTimer(self)
@@ -73,13 +75,16 @@ class LifeWidget(BaseGridWidget):
         if self.running:
             self.engine.step()
             cell_count = self.engine.count_living_cells()
-            self.sidebar.update_graph(self.engine.generations, cell_count)
+            self.graph_point_added.emit(self.engine.generations, cell_count)
             self.generation_updated.emit(self.engine.generations)
             self.update()
 
+    def _notify(self, title: str, text: str, type: str = "info", duration: int = 3000) -> None:
+        self.notification_requested.emit(title, text, type, duration)
+
     def change_speed(self, interval_ms: int) -> None:
         if self.fast_forward_in_progress:
-            self.window.toast_manager.add_toast(
+            self._notify(
                 title="Action unavailable",
                 text="Wait for the current fast forward to finish before changing the speed.",
                 type="warning",
@@ -93,7 +98,7 @@ class LifeWidget(BaseGridWidget):
 
     def toggle_pause(self) -> None:
         if self.fast_forward_in_progress:
-            self.window.toast_manager.add_toast(
+            self._notify(
                 title="Action unavailable",
                 text="Wait for the current fast forward to finish before pausing or resuming.",
                 type="warning",
@@ -114,7 +119,7 @@ class LifeWidget(BaseGridWidget):
     
     def perform_fast_forward(self, gens: int = 1000) -> None:
         if self.fast_forward_in_progress:
-            self.window.toast_manager.add_toast(
+            self._notify(
                 title="Fast forward running",
                 text="A fast forward is already in progress. Please wait for it to finish.",
                 type="warning",
@@ -125,7 +130,7 @@ class LifeWidget(BaseGridWidget):
         self.was_running_before_fast_forward = self.running
         self.timer.stop()
         self.fastforward_start = time.time()
-        self.progress_dialog = QProgressDialog("Fast-forwarding simulation...", None, 0, gens, self.window)
+        self.progress_dialog = QProgressDialog("Fast-forwarding simulation...", None, 0, gens, self)
         self.progress_dialog.setWindowTitle("Fast Forward")
         self.progress_dialog.setWindowModality(Qt.WindowModal)
         self.progress_dialog.setMinimumDuration(0)
@@ -140,7 +145,7 @@ class LifeWidget(BaseGridWidget):
         self.worker.state_ready.connect(self.on_fast_forward_finished)
         self.worker.start()
 
-        self.window.toast_manager.add_toast(
+        self._notify(
             title="Info",
             text=f"Fast Forward (+{gens} generations) is running in the background.",
             type="info",
@@ -166,7 +171,7 @@ class LifeWidget(BaseGridWidget):
             self.progress_dialog = None
 
         if history:
-            self.sidebar.update_graph_batch(history)
+            self.graph_batch_ready.emit(history)
 
         self.update()
         self.generation_updated.emit(self.engine.generations)
@@ -174,4 +179,8 @@ class LifeWidget(BaseGridWidget):
         if self.was_running_before_fast_forward:
             self.timer.start()
 
-        self.window.toast_manager.add_toast(title="Success", text=f"Fast Forward has been done. ({(time.time() - self.fastforward_start):.2f}s)", type="success")
+        self._notify(
+            title="Success",
+            text=f"Fast Forward has been done. ({(time.time() - self.fastforward_start):.2f}s)",
+            type="success",
+        )

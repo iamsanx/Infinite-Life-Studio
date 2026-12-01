@@ -39,8 +39,7 @@ class MainWindow(QMainWindow):
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        self.sidebar = SimulationSidebarWidget(self)
-        self.sidebar.bind_to_window(self)
+        self.sidebar = self._create_simulation_sidebar()
         self.main_layout.addWidget(self.sidebar)
 
         self.life_view = PlaceholderView(self)
@@ -55,12 +54,61 @@ class MainWindow(QMainWindow):
         self.toast_manager.setGeometry(self.rect())
         super().resizeEvent(event)
 
+    def _show_notification(self, title: str, text: str, type: str, duration: int) -> None:
+        self.toast_manager.add_toast(
+            title=title,
+            text=text,
+            type=type,
+            duration=duration,
+        )
+
+    def _create_simulation_sidebar(self) -> SimulationSidebarWidget:
+        sidebar = SimulationSidebarWidget(self)
+        sidebar.seed_entered.connect(self.on_seed_entered)
+        sidebar.editor_mode_requested.connect(self.enter_editor_mode)
+        sidebar.keep_all_cells_toggled.connect(self.handle_keep_checkbox)
+        sidebar.reset_requested.connect(self.handle_reset_requested)
+        sidebar.rewind_requested.connect(self.handle_rewind_requested)
+        return sidebar
+
+    def _connect_simulation(
+        self,
+        sidebar: SimulationSidebarWidget,
+        life_widget: LifeWidget,
+    ) -> None:
+        life_widget.generation_updated.connect(sidebar.update_generation_label)
+        life_widget.graph_point_added.connect(sidebar.update_graph)
+        life_widget.graph_batch_ready.connect(sidebar.update_graph_batch)
+        life_widget.notification_requested.connect(self._show_notification)
+
+        sidebar.toggle_pause_requested.connect(life_widget.toggle_pause)
+        sidebar.center_camera_requested.connect(life_widget.center_on_activity)
+        sidebar.fast_forward_requested.connect(life_widget.perform_fast_forward)
+        sidebar.grid_lines_toggled.connect(life_widget.set_grid_lines)
+        sidebar.speed_change_requested.connect(life_widget.change_speed)
+        sidebar.speed_slider.setEnabled(True)
+
+    def _create_editor_sidebar(self, editor_widget: EditorWidget) -> EditorSidebarWidget:
+        sidebar = EditorSidebarWidget(self)
+        sidebar.center_camera_requested.connect(editor_widget.center_on_activity)
+        sidebar.grid_lines_toggled.connect(editor_widget.set_grid_lines)
+        sidebar.editor_mode_exited.connect(self.exit_editor_mode)
+        sidebar.pattern_load_requested.connect(editor_widget.load_pattern)
+        sidebar.export_and_start_requested.connect(editor_widget.export_and_start_pattern)
+        sidebar.export_requested.connect(editor_widget.export_pattern)
+        sidebar.eraser_requested.connect(editor_widget.toggle_eraser)
+        sidebar.reset_requested.connect(editor_widget.reset_grid)
+
+        editor_widget.pattern_exported_and_started.connect(self.start_simulation_with_pattern)
+        editor_widget.notification_requested.connect(self._show_notification)
+        return sidebar
+
     def on_seed_entered(self, seed_value: int) -> None:
         engine = InfiniteLifeEngine(seed=seed_value)
-        new_life_widget = LifeWidget(engine=engine, window=self, sidebar=self.sidebar)
+        new_life_widget = LifeWidget(engine=engine)
         self.current_life_widget = new_life_widget
 
-        self.sidebar.bind_to_simulation(new_life_widget)
+        self._connect_simulation(self.sidebar, new_life_widget)
         replace_life_view(self, new_life_widget)
             
     def handle_keep_checkbox(self, state: bool) -> None:
@@ -119,10 +167,8 @@ class MainWindow(QMainWindow):
         )
         engine = InfiniteLifeEngine(snapshot=snapshot, editing=True)
 
-        editor_widget = EditorWidget(engine=engine, window=self)
-        
-        self.editor_sidebar = EditorSidebarWidget(self)
-        self.editor_sidebar.bind_to_editor(editor_widget)
+        editor_widget = EditorWidget(engine=engine)
+        self.editor_sidebar = self._create_editor_sidebar(editor_widget)
 
         replace_sidebar(self, self.editor_sidebar)
         replace_life_view(self, editor_widget)
@@ -140,15 +186,14 @@ class MainWindow(QMainWindow):
         
         self.editing = False
 
-        new_sidebar = SimulationSidebarWidget(self)
-        new_sidebar.bind_to_window(self)
+        new_sidebar = self._create_simulation_sidebar()
         replace_sidebar(self, new_sidebar)
 
         if engine is not None:
-            new_life_widget = LifeWidget(engine=engine, window=self, sidebar=self.sidebar)
+            new_life_widget = LifeWidget(engine=engine)
             self.current_life_widget = new_life_widget
 
-            self.sidebar.bind_to_simulation(new_life_widget)
+            self._connect_simulation(self.sidebar, new_life_widget)
 
             replace_life_view(self, new_life_widget)
         else:

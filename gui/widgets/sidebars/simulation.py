@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QDialog, QCheckBox, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame, QLineEdit, QSlider
+from PySide6.QtWidgets import QDialog, QCheckBox, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QLineEdit, QSlider
 from PySide6.QtGui import QRegularExpressionValidator, QIcon
 
 from PySide6.QtCore import QRegularExpression, Qt, Signal
@@ -10,7 +10,6 @@ from ...ui.texts.title import Title
 from ...ui.misc.separator import Separator
 from ...ui.misc.button import PrimaryButton, SecondaryButton
 
-import qtawesome as qta
 import pyqtgraph as pg
 import numpy as np
 
@@ -50,7 +49,6 @@ class SimulationSidebarWidget(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.parent = parent
         self.setFixedWidth(230)
         self.setStyleSheet("""
             QFrame {
@@ -246,23 +244,6 @@ class SimulationSidebarWidget(QFrame):
         self.generations_label = QLabel("Generations: 0")
         self.generations_label.setStyleSheet("color: #888888; font-size: 12px; background-color: transparent;")
         main_layout.addWidget(self.generations_label, alignment=Qt.AlignBottom)
-
-    def bind_to_simulation(self, view):
-        view.generation_updated.connect(self.update_generation_label)
-        
-        self.toggle_pause_requested.connect(view.toggle_pause)
-        self.center_camera_requested.connect(view.center_on_activity)
-        self.fast_forward_requested.connect(view.perform_fast_forward)
-        self.grid_lines_toggled.connect(view.set_grid_lines)
-        self.rewind_requested.connect(self.parent.handle_rewind_requested)
-        self.speed_change_requested.connect(view.change_speed)
-        self.speed_slider.setEnabled(True)
-
-    def bind_to_window(self, window):
-        self.seed_entered.connect(window.on_seed_entered)
-        self.editor_mode_requested.connect(window.enter_editor_mode)
-        self.keep_all_cells_toggled.connect(window.handle_keep_checkbox)
-        self.reset_requested.connect(window.handle_reset_requested)
 
     def _on_seed_entered(self):
         seed_text = self.seed_input.text()

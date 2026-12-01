@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QWidget, QMainWindow
+from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtSvg import QSvgRenderer
 
@@ -30,11 +30,8 @@ class BaseGridWidget(QWidget):
     interactions through interactions_enabled().
     """
 
-    def __init__(self, engine: InfiniteLifeEngine, window: QMainWindow) -> None:
-        super().__init__()
-
-        self.window = window
-        
+    def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
+        super().__init__(parent)
         self.engine = engine
         
         self.cell_size = 8
@@ -53,7 +50,7 @@ class BaseGridWidget(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setFocus()
 
-        self.center_on_activity()
+        BaseGridWidget.center_on_activity(self)
 
     def interactions_enabled(self) -> bool:
         return True

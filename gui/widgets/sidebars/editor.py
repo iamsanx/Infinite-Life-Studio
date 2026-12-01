@@ -1,6 +1,6 @@
-from PySide6.QtWidgets import QComboBox, QCheckBox, QVBoxLayout, QPushButton, QLabel, QFrame, QLineEdit, QHBoxLayout
-from PySide6.QtGui import QRegularExpressionValidator, QIcon
-from PySide6.QtCore import QRegularExpression, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QCheckBox, QVBoxLayout, QPushButton, QLabel, QFrame
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, Signal
 from pathlib import Path
 
 from ...ui.texts.title import Title
@@ -26,7 +26,6 @@ class EditorSidebarWidget(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.parent = parent
         self.setFixedWidth(230)
         self.setStyleSheet("""
             QFrame {
@@ -134,17 +133,6 @@ class EditorSidebarWidget(QFrame):
         layout.addWidget(self.btn_export)
 
         layout.addStretch()
-
-    def bind_to_editor(self, view):
-        self.center_camera_requested.connect(view.center_on_activity)
-        self.grid_lines_toggled.connect(view.set_grid_lines)
-        self.editor_mode_exited.connect(self.parent.exit_editor_mode)
-        self.pattern_load_requested.connect(view.load_pattern)
-        self.export_and_start_requested.connect(view.export_and_start_pattern)
-        self.export_requested.connect(view.export_pattern)
-        self.eraser_requested.connect(view.toggle_eraser)
-        self.reset_requested.connect(view.reset_grid)
-        view.pattern_exported_and_started.connect(self.parent.start_simulation_with_pattern)
 
     def pattern_selected(self, index):
         if index == 0:

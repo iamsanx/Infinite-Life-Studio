@@ -1,7 +1,7 @@
 import random
 import numpy as np
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QMainWindow
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from PySide6.QtCore import QTimer, Qt, Signal, QPoint, QPointF
 from PySide6.QtGui import QPainter, QColor, QMouseEvent
 
@@ -26,9 +26,10 @@ class EditorWidget(BaseGridWidget):
     """
     generation_updated = Signal(int)
     pattern_exported_and_started = Signal(np.ndarray)
+    notification_requested = Signal(str, str, str, int)
 
-    def __init__(self, engine: InfiniteLifeEngine, window: QMainWindow) -> None:
-        super().__init__(engine=engine, window=window)
+    def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
+        super().__init__(engine=engine, parent=parent)
         self.running = False
 
         self.left_drag = False
@@ -40,7 +41,9 @@ class EditorWidget(BaseGridWidget):
 
         self.pending_pattern = None
         self.erasing = False
-        
+
+    def _notify(self, title: str, text: str, type: str = "info", duration: int = 3000) -> None:
+        self.notification_requested.emit(title, text, type, duration)
 
     def tick(self) -> None:
         if self.running:
@@ -64,7 +67,11 @@ class EditorWidget(BaseGridWidget):
 
     def center_on_activity(self) -> None:
         if random.randint(1, 6) == 1: # 1/6 chance of displaying this popup
-            self.window.toast_manager.add_toast(title="Did you know ?", text="You can center the camera by using 'C' on your keyboard !", type="info")
+            self._notify(
+                title="Did you know ?",
+                text="You can center the camera by using 'C' on your keyboard !",
+                type="info",
+            )
         super().center_on_activity()
 
     def draw_pending_pattern(self, painter: QPainter) -> None:
@@ -223,12 +230,16 @@ class EditorWidget(BaseGridWidget):
         self.pending_pattern = IFSTHelper(pattern_path).grid
         self.setCursor(Qt.CrossCursor)
         self.update()
-        self.window.toast_manager.add_toast(title="Info", text="You can rotate the pattern by pressing 'R' as many time as you want.", type="info")
+        self._notify(
+            title="Info",
+            text="You can rotate the pattern by pressing 'R' as many time as you want.",
+            type="info",
+        )
 
     def export_and_start_pattern(self) -> None:
         pattern = self.engine.extract_pattern()
         if pattern is None:
-            self.window.toast_manager.add_toast(
+            self._notify(
                 title="Action unavailable",
                 text="Add at least one living cell before starting the simulation.",
                 type="warning",
@@ -256,7 +267,7 @@ class EditorWidget(BaseGridWidget):
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(helper.converted)
 
-            self.window.toast_manager.add_toast(
+            self._notify(
                 title="Success",
                 text=f"The pattern has been saved to {file_path}",
                 type="success",
@@ -268,7 +279,11 @@ class EditorWidget(BaseGridWidget):
         self.update()
 
         if random.randint(1, 6) == 1: # 1/6 chance of displaying this popup
-            self.window.toast_manager.add_toast(title="Did you know ?", text="You can toggle eraser by using 'E' on your keyboard !", type="info")
+            self._notify(
+                title="Did you know ?",
+                text="You can toggle eraser by using 'E' on your keyboard !",
+                type="info",
+            )
 
     def reset_grid(self) -> None:
         self.running = False
@@ -282,7 +297,7 @@ class EditorWidget(BaseGridWidget):
         
         self.generation_updated.emit(0)
         
-        self.window.toast_manager.add_toast(title="Success", text=f"The grid has been reset.", type="success")
+        self._notify(title="Success", text="The grid has been reset.", type="success")
     
     def rotate_pending_pattern(self) -> None:
         self.pending_pattern = np.rot90(self.pending_pattern)
