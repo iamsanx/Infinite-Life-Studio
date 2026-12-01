@@ -5,6 +5,8 @@ from gui.fonts import load_application_font
 
 import sys
 
+VERSION = "1.0.0 Beta"
+
 class App:
     def __init__(self):
         self.app = QApplication(sys.argv)
@@ -19,7 +21,7 @@ class App:
         self.splash.close()
 
     def run(self):
-        self.splash.start()
+        self.splash.start(VERSION)
         sys.exit(self.app.exec())
 
 if __name__ == "__main__":

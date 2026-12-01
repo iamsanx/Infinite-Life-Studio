@@ -20,6 +20,7 @@ class SplashScreen(QWidget):
         self.setFixedSize(680, 500)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
+        self.version = None
         self.logo = QSvgRenderer(str(LOGO))
         self.progress = 0
         self.elapsed = 0
@@ -30,7 +31,9 @@ class SplashScreen(QWidget):
         self.timer.setInterval(35)
         self.timer.timeout.connect(self._advance)
 
-    def start(self) -> None:
+    def start(self, version: str) -> None:
+        self.version = version
+        
         screen = self.screen().availableGeometry()
         self.move(screen.center() - self.rect().center())
         self.show()
@@ -119,5 +122,12 @@ class SplashScreen(QWidget):
         painter.setPen(QColor("#666169"))
         footer_font = application_font(8)
         painter.setFont(footer_font)
+
         painter.drawText(48, 458, "A cellular world, ready to grow.")
+
+        if self.version:
+            version = f"v{self.version}"
+            version_width = painter.fontMetrics().horizontalAdvance(version)
+            painter.drawText(self.width() - 48 - version_width, 458, version)
+
         painter.end()
