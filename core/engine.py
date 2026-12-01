@@ -1,4 +1,4 @@
-from typing import Tuple, Optional
+from typing import Iterator, Tuple, Optional
 from numba import jit
 
 import numpy as np
@@ -63,6 +63,13 @@ class InfiniteLifeEngine:
         rewind(): Restores the grid state to the last cache point.
         create_snapshot(): Returns an independent copy of the current engine state.
         restore(snapshot): Restores the engine from a snapshot without sharing arrays.
+        get_cell(world_x, world_y): Returns whether a world-space cell is alive.
+        set_cell(world_x, world_y, alive): Sets a world-space cell state.
+        toggle_cell(world_x, world_y): Toggles a world-space cell state.
+        place_pattern(pattern, world_x, world_y): Places a pattern from its top-left corner.
+        erase_area(world_x, world_y, size): Clears a square centered on a world cell.
+        iter_cells_in_rect(rect): Iterates living world-space cells in a rectangle.
+        get_living_bounds(): Returns the living world-space bounding rectangle.
         extract_pattern(): Returns the living-cell bounding box without mutating the engine.
         has_living_cells(): Reports whether at least one cell is alive.
         count_living_cells(): Returns the current number of living cells.
@@ -305,16 +312,237 @@ class InfiniteLifeEngine:
         self.next_grid = np.zeros_like(self.grid)
         self._refresh_living_metadata()
 
+    def _ensure_world_rect_capacity(
+        self,
+        min_world_x: int,
+        min_world_y: int,
+        max_world_x: int,
+        max_world_y: int,
+    ) -> None:
+        rows, cols = self.grid.shape
+        safe_min_x = self.offset_x + self.margin
+        safe_min_y = self.offset_y + self.margin
+        safe_max_x = self.offset_x + cols - self.margin - 1
+        safe_max_y = self.offset_y + rows - self.margin - 1
+
+        if (
+            min_world_x >= safe_min_x
+            and min_world_y >= safe_min_y
+            and max_world_x <= safe_max_x
+            and max_world_y <= safe_max_y
+        ):
+            return
+
+        living_bounds = self.get_living_bounds()
+        if living_bounds is not None:
+            living_min_x, living_min_y, living_max_x, living_max_y = living_bounds
+            min_world_x = min(min_world_x, living_min_x)
+            min_world_y = min(min_world_y, living_min_y)
+            max_world_x = max(max_world_x, living_max_x)
+            max_world_y = max(max_world_y, living_max_y)
+
+        required_rows = max_world_y - min_world_y + 1 + self.margin * 2
+        required_cols = max_world_x - min_world_x + 1 + self.margin * 2
+        target_rows = rows
+        target_cols = cols
+        while target_rows < required_rows:
+            target_rows *= 2
+        while target_cols < required_cols:
+            target_cols *= 2
+
+        extra_rows = target_rows - required_rows
+        extra_cols = target_cols - required_cols
+        new_offset_y = min_world_y - self.margin - extra_rows // 2
+        new_offset_x = min_world_x - self.margin - extra_cols // 2
+
+        if (target_rows, target_cols) == self.grid.shape:
+            self.next_grid.fill(0)
+            destination = self.next_grid
+        else:
+            destination = np.zeros((target_rows, target_cols), dtype=np.uint8)
+
+        if self._living_bounds is not None:
+            min_y, max_y, min_x, max_x = self._living_bounds
+            world_min_x = min_x + self.offset_x
+            world_min_y = min_y + self.offset_y
+            target_x = world_min_x - new_offset_x
+            target_y = world_min_y - new_offset_y
+            active_height = max_y - min_y + 1
+            active_width = max_x - min_x + 1
+            destination[
+                target_y:target_y + active_height,
+                target_x:target_x + active_width,
+            ] = self.grid[min_y:max_y + 1, min_x:max_x + 1]
+
+            self._living_bounds = (
+                target_y,
+                target_y + active_height - 1,
+                target_x,
+                target_x + active_width - 1,
+            )
+
+        if (target_rows, target_cols) == self.grid.shape:
+            self.grid, self.next_grid = self.next_grid, self.grid
+        else:
+            self.grid = destination
+            self.next_grid = np.zeros_like(destination)
+
+        self.offset_x = new_offset_x
+        self.offset_y = new_offset_y
+
+    def get_cell(self, world_x: int, world_y: int) -> bool:
+        grid_x = int(world_x) - self.offset_x
+        grid_y = int(world_y) - self.offset_y
+        if not (0 <= grid_x < self.grid.shape[1] and 0 <= grid_y < self.grid.shape[0]):
+            return False
+        return bool(self.grid[grid_y, grid_x])
+
+    def set_cell(self, world_x: int, world_y: int, alive: bool) -> bool:
+        world_x = int(world_x)
+        world_y = int(world_y)
+        alive = bool(alive)
+
+        if not alive and not self.get_cell(world_x, world_y):
+            return False
+
+        if alive:
+            self._ensure_world_rect_capacity(world_x, world_y, world_x, world_y)
+
+        grid_x = world_x - self.offset_x
+        grid_y = world_y - self.offset_y
+        was_alive = bool(self.grid[grid_y, grid_x])
+        if was_alive == alive:
+            return False
+
+        self.grid[grid_y, grid_x] = 1 if alive else 0
+        if alive:
+            self._living_count += 1
+            if self._living_bounds is None:
+                self._living_bounds = (grid_y, grid_y, grid_x, grid_x)
+            else:
+                min_y, max_y, min_x, max_x = self._living_bounds
+                self._living_bounds = (
+                    min(min_y, grid_y),
+                    max(max_y, grid_y),
+                    min(min_x, grid_x),
+                    max(max_x, grid_x),
+                )
+        else:
+            self._living_count -= 1
+            min_y, max_y, min_x, max_x = self._living_bounds
+            if self._living_count == 0:
+                self._living_bounds = None
+            elif grid_y in (min_y, max_y) or grid_x in (min_x, max_x):
+                self._living_bounds = self._find_living_bounds()
+        return True
+
+    def toggle_cell(self, world_x: int, world_y: int) -> bool:
+        return self.set_cell(world_x, world_y, not self.get_cell(world_x, world_y))
+
+    def place_pattern(
+        self,
+        pattern: npt.NDArray[np.uint8],
+        world_x: int,
+        world_y: int,
+    ) -> bool:
+        pattern = np.asarray(pattern, dtype=np.uint8)
+        if pattern.ndim != 2:
+            raise ValueError("A pattern must be a two-dimensional array.")
+        if pattern.size == 0 or not np.any(pattern):
+            return False
+
+        height, width = pattern.shape
+        world_x = int(world_x)
+        world_y = int(world_y)
+        self._ensure_world_rect_capacity(
+            world_x,
+            world_y,
+            world_x + width - 1,
+            world_y + height - 1,
+        )
+
+        grid_x = world_x - self.offset_x
+        grid_y = world_y - self.offset_y
+        target = self.grid[grid_y:grid_y + height, grid_x:grid_x + width]
+        normalized_pattern = pattern != 0
+        changed = bool(np.any(normalized_pattern & (target == 0)))
+        if changed:
+            target[normalized_pattern] = 1
+            self._refresh_living_metadata()
+        return changed
+
+    def erase_area(self, world_x: int, world_y: int, size: int) -> bool:
+        size = int(size)
+        if size <= 0:
+            raise ValueError("Erase size must be greater than zero.")
+
+        min_world_x = int(world_x) - size // 2
+        min_world_y = int(world_y) - size // 2
+        max_world_x = min_world_x + size - 1
+        max_world_y = min_world_y + size - 1
+        min_grid_x = max(0, min_world_x - self.offset_x)
+        min_grid_y = max(0, min_world_y - self.offset_y)
+        max_grid_x = min(self.grid.shape[1] - 1, max_world_x - self.offset_x)
+        max_grid_y = min(self.grid.shape[0] - 1, max_world_y - self.offset_y)
+
+        if min_grid_x > max_grid_x or min_grid_y > max_grid_y:
+            return False
+
+        area = self.grid[
+            min_grid_y:max_grid_y + 1,
+            min_grid_x:max_grid_x + 1,
+        ]
+        if not np.any(area):
+            return False
+
+        area.fill(0)
+        self._refresh_living_metadata()
+        return True
+
+    def iter_cells_in_rect(
+        self,
+        rect: Tuple[int, int, int, int],
+    ) -> Iterator[Tuple[int, int]]:
+        min_world_x, min_world_y, max_world_x, max_world_y = rect
+        min_grid_x = max(0, int(min_world_x) - self.offset_x)
+        min_grid_y = max(0, int(min_world_y) - self.offset_y)
+        max_grid_x = min(self.grid.shape[1] - 1, int(max_world_x) - self.offset_x)
+        max_grid_y = min(self.grid.shape[0] - 1, int(max_world_y) - self.offset_y)
+
+        if min_grid_x > max_grid_x or min_grid_y > max_grid_y:
+            return
+
+        visible = self.grid[
+            min_grid_y:max_grid_y + 1,
+            min_grid_x:max_grid_x + 1,
+        ]
+        local_y, local_x = np.nonzero(visible)
+        for y, x in zip(local_y, local_x):
+            yield (
+                int(x + min_grid_x + self.offset_x),
+                int(y + min_grid_y + self.offset_y),
+            )
+
+    def get_living_bounds(self) -> Optional[Tuple[int, int, int, int]]:
+        if self._living_bounds is None:
+            return None
+        min_y, max_y, min_x, max_x = self._living_bounds
+        return (
+            min_x + self.offset_x,
+            min_y + self.offset_y,
+            max_x + self.offset_x,
+            max_y + self.offset_y,
+        )
+
     def extract_pattern(self) -> Optional[npt.NDArray[np.uint8]]:
-        bounds = self._find_living_bounds()
-        if bounds is None:
+        if self._living_bounds is None:
             return None
 
-        min_y, max_y, min_x, max_x = bounds
+        min_y, max_y, min_x, max_x = self._living_bounds
         return self.grid[min_y:max_y + 1, min_x:max_x + 1].copy()
 
     def has_living_cells(self) -> bool:
-        return bool(np.any(self.grid))
+        return self._living_count > 0
 
     def count_living_cells(self) -> int:
         return self._living_count

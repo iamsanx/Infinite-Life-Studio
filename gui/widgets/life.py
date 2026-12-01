@@ -27,7 +27,7 @@ class FastForwardWorker(QThread):
         def collect_history(generation: int, cell_count: int) -> None:
             history.append((generation, cell_count))
 
-        worker_engine = InfiniteLifeEngine(size=self.snapshot.grid.shape, snapshot=self.snapshot)
+        worker_engine = InfiniteLifeEngine(snapshot=self.snapshot)
         worker_engine.fast_forward(
             self.generations,
             progress_callback=self.progress_changed.emit,

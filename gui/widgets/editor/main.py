@@ -33,7 +33,7 @@ class EditorWidget(BaseGridWidget):
         self.running = False
 
         self.left_drag = False
-        self.last_edited_cell = (-1, -1)
+        self.last_edited_cell = None
         
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -81,10 +81,8 @@ class EditorWidget(BaseGridWidget):
         
         mouse_pos = self.mapFromGlobal(self.cursor().pos())
         world_x, world_y = self.screen_to_world(mouse_pos.x(), mouse_pos.y())
-        grid_x, grid_y = self.world_to_grid(world_x, world_y)
-
-        top_left_grid_x = grid_x - w // 2
-        top_left_grid_y = grid_y - h // 2
+        top_left_world_x = world_x - w // 2
+        top_left_world_y = world_y - h // 2
 
         ghost_color = QColor(*self.color)
         ghost_color.setAlpha(128)
@@ -94,7 +92,8 @@ class EditorWidget(BaseGridWidget):
         for y in range(h):
             for x in range(w):
                 if self.pending_pattern[y, x] == 1:
-                    world_cell_x, world_cell_y = self.grid_to_world(top_left_grid_x + x, top_left_grid_y + y)
+                    world_cell_x = top_left_world_x + x
+                    world_cell_y = top_left_world_y + y
                     screen_cell_x, screen_cell_y = self.world_to_screen(world_cell_x, world_cell_y)
                     
                     painter.drawRect(
@@ -106,7 +105,6 @@ class EditorWidget(BaseGridWidget):
     def draw_eraser(self, painter: QPainter) -> None:
         mouse_pos = self.mapFromGlobal(self.cursor().pos())
         world_x, world_y = self.screen_to_world(mouse_pos.x(), mouse_pos.y())
-        grid_x, grid_y = self.world_to_grid(world_x, world_y)
 
         eraser_size = 3
         offset = eraser_size // 2
@@ -115,10 +113,9 @@ class EditorWidget(BaseGridWidget):
         eraser_color.setAlpha(128)
         painter.setBrush(eraser_color)
 
-        for y in range(grid_y - offset, grid_y + offset + 1):
-            for x in range(grid_x - offset, grid_x + offset + 1):
-                world_cell_x, world_cell_y = self.grid_to_world(x, y)
-                screen_cell_x, screen_cell_y = self.world_to_screen(world_cell_x, world_cell_y)
+        for y in range(world_y - offset, world_y + offset + 1):
+            for x in range(world_x - offset, world_x + offset + 1):
+                screen_cell_x, screen_cell_y = self.world_to_screen(x, y)
 
                 painter.drawRect(
                     int(screen_cell_x), int(screen_cell_y),
@@ -129,19 +126,13 @@ class EditorWidget(BaseGridWidget):
     def place_pending_pattern(self, screen_pos: QPoint) -> None:
         h, w = self.pending_pattern.shape
         world_x, world_y = self.screen_to_world(screen_pos.x(), screen_pos.y())
-        grid_x, grid_y = self.world_to_grid(world_x, world_y)
-
-        top_left_grid_x = grid_x - w // 2
-        top_left_grid_y = grid_y - h // 2
-
-        for y in range(h):
-            for x in range(w):
-                target_grid_x = top_left_grid_x + x
-                target_grid_y = top_left_grid_y + y
-                
-                if 0 <= target_grid_x < self.engine.grid.shape[1] and 0 <= target_grid_y < self.engine.grid.shape[0]:
-                    if self.pending_pattern[y, x] == 1:
-                        self.engine.grid[target_grid_y, target_grid_x] = 1
+        top_left_world_x = world_x - w // 2
+        top_left_world_y = world_y - h // 2
+        self.engine.place_pattern(
+            self.pending_pattern,
+            top_left_world_x,
+            top_left_world_y,
+        )
         
         self.update()
 
@@ -195,35 +186,18 @@ class EditorWidget(BaseGridWidget):
         
         if event.button() == Qt.LeftButton:
             self.left_drag = False
-            self.last_edited_cell = (-1, -1)
+            self.last_edited_cell = None
 
     def toggle_cell(self, event: QMouseEvent) -> None:
         world_x, world_y = self.screen_to_world(event.position().x(), event.position().y())
-        grid_x, grid_y = self.world_to_grid(world_x, world_y)
-
-        if 0 <= grid_x < self.engine.grid.shape[1] and 0 <= grid_y < self.engine.grid.shape[0]:
-            if (grid_x, grid_y) != self.last_edited_cell:
-                self.engine.grid[grid_y, grid_x] = 1 - self.engine.grid[grid_y, grid_x]
-                self.last_edited_cell = (grid_x, grid_y)
-                self.update()
+        if (world_x, world_y) != self.last_edited_cell:
+            self.engine.toggle_cell(world_x, world_y)
+            self.last_edited_cell = (world_x, world_y)
+            self.update()
 
     def erase_area(self, screen_pos: QPointF) -> None:
         world_x, world_y = self.screen_to_world(screen_pos.x(), screen_pos.y())
-        grid_x, grid_y = self.world_to_grid(world_x, world_y)
-
-        eraser_size = 3
-        offset = eraser_size // 2
-
-        changed = False
-
-        for y in range(grid_y - offset, grid_y + offset + 1):
-            for x in range(grid_x - offset, grid_x + offset + 1):
-                if 0 <= y < self.engine.grid.shape[0] and 0 <= x < self.engine.grid.shape[1]:
-                    if self.engine.grid[y, x] == 1:
-                        self.engine.grid[y, x] = 0
-                        changed = True # optimize to refresh only if a cell has changed
-        
-        if changed:
+        if self.engine.erase_area(world_x, world_y, size=3):
             self.update()
 
     def load_pattern(self, pattern_path: str) -> None:
@@ -289,10 +263,6 @@ class EditorWidget(BaseGridWidget):
         self.running = False
         
         self.engine.reset()
-        
-        h, w = self.engine.grid.shape
-        self.camera = (w/2, h/2)
-        
         self.update()
         
         self.generation_updated.emit(0)

@@ -5,7 +5,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import Qt, QRectF
 from core.engine import InfiniteLifeEngine
 
-import numpy as np
+import math
 
 from pathlib import Path
 
@@ -109,28 +109,17 @@ class BaseGridWidget(QWidget):
             y += self.cell_size
 
     def draw_cells(self, painter: QPainter) -> None:
-        x_start_idx = int(self.camera[0] - self.engine.offset_x)
-        y_start_idx = int(self.camera[1] - self.engine.offset_y)
-        
-        num_cols = int(self.width() / self.cell_size) + 2
-        num_rows = int(self.height() / self.cell_size) + 2
-
-        h, w = self.engine.grid.shape
-        x1 = max(0, min(w, x_start_idx))
-        x2 = max(0, min(w, x_start_idx + num_cols))
-        y1 = max(0, min(h, y_start_idx))
-        y2 = max(0, min(h, y_start_idx + num_rows))
-
-        visible_chunk = self.engine.grid[y1:y2, x1:x2]
-        local_y, local_x = np.where(visible_chunk == 1)
+        min_world_x = math.floor(self.camera[0]) - 1
+        min_world_y = math.floor(self.camera[1]) - 1
+        max_world_x = math.ceil(self.camera[0] + self.width() / self.cell_size) + 1
+        max_world_y = math.ceil(self.camera[1] + self.height() / self.cell_size) + 1
 
         painter.setBrush(QColor(*self.color))
         painter.setPen(Qt.NoPen)
 
-        for y, x in zip(local_y, local_x):
-            world_x = x + x1 + self.engine.offset_x
-            world_y = y + y1 + self.engine.offset_y
-
+        for world_x, world_y in self.engine.iter_cells_in_rect(
+            (min_world_x, min_world_y, max_world_x, max_world_y)
+        ):
             screen_x = (world_x - self.camera[0]) * self.cell_size
             screen_y = (world_y - self.camera[1]) * self.cell_size
 
@@ -139,11 +128,6 @@ class BaseGridWidget(QWidget):
                 max(1, int(self.cell_size - 1)), 
                 max(1, int(self.cell_size - 1))
             )
-
-    def world_to_grid(self, world_x: int, world_y: int) -> tuple[int, int]:
-        grid_x = int(world_x - self.engine.offset_x)
-        grid_y = int(world_y - self.engine.offset_y)
-        return grid_x, grid_y
 
     def world_to_screen(self, world_x: int, world_y: int) -> tuple[int, int]:
         screen_x = int((world_x - self.camera[0]) * self.cell_size)
@@ -154,25 +138,14 @@ class BaseGridWidget(QWidget):
         world_x = (screen_x / self.cell_size) + self.camera[0]
         world_y = (screen_y / self.cell_size) + self.camera[1]
         
-        return int(world_x), int(world_y)
-    
-    def grid_to_world(self, grid_x: int, grid_y: int) -> tuple[int, int]:
-        world_x = grid_x + self.engine.offset_x
-        world_y = grid_y + self.engine.offset_y
-        return world_x, world_y
+        return math.floor(world_x), math.floor(world_y)
 
     def center_on_activity(self) -> None:
-        alive_cells = np.argwhere(self.engine.grid == 1)
-        
-        if alive_cells.size == 0:
+        bounds = self.engine.get_living_bounds()
+        if bounds is None:
             return
 
-        min_y, min_x = alive_cells.min(axis=0)
-        max_y, max_x = alive_cells.max(axis=0)
-        
-        world_min_x, world_min_y = self.grid_to_world(min_x, min_y)
-        world_max_x, world_max_y = self.grid_to_world(max_x, max_y)
-        
+        world_min_x, world_min_y, world_max_x, world_max_y = bounds
         center_world_x = (world_min_x + world_max_x) / 2
         center_world_y = (world_min_y + world_max_y) / 2
         
