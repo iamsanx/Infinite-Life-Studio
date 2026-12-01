@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from gui.ui.misc.button import PrimaryButton, SecondaryButton
 from gui.ui.misc.toggle import Toggle
+from core.ifst import IFSTHelper
 
 
 base = Path(__file__).resolve().parents[3]
@@ -122,8 +123,8 @@ class EditorSidebarWidget(QFrame):
         self.pattern_list.setCursor(Qt.CursorShape.PointingHandCursor)
         self.templates = sorted(patterns_dir.glob("*.ifst"), key=lambda path: path.stem.casefold())
         for path in self.templates:
-            lines = path.read_text(encoding="utf-8").splitlines()
-            item = QListWidgetItem(self.pattern_icon(lines), path.stem.capitalize())
+            grid = IFSTHelper(filename=str(path)).grid
+            item = QListWidgetItem(self.pattern_icon(grid), path.stem.capitalize())
             item.setData(Qt.ItemDataRole.UserRole, str(path))
             item.setSizeHint(QSize(160, 38))
             item.setToolTip(f"{path.stem.capitalize()} | click to place, R to rotate")
@@ -170,20 +171,19 @@ class EditorSidebarWidget(QFrame):
         return label
 
     @staticmethod
-    def pattern_icon(lines):
+    def pattern_icon(grid):
         pixmap = QPixmap(60, 60)
         pixmap.setDevicePixelRatio(2)
         pixmap.fill(Qt.GlobalColor.transparent)
-        height = len(lines)
-        width = max(map(len, lines), default=0)
+        height, width = grid.shape
         if not height or not width:
             return QIcon(pixmap)
         scale = min(4, 26 / max(width, height))
         left, top = (30 - width * scale) / 2, (30 - height * scale) / 2
         painter = QPainter(pixmap)
-        for y, line in enumerate(lines):
-            for x, cell in enumerate(line):
-                if cell == "O":
+        for y in range(height):
+            for x in range(width):
+                if grid[y, x]:
                     painter.fillRect(QRectF(left + x * scale, top + y * scale, scale, scale), QColor("#ffc0cb"))
         painter.end()
         return QIcon(pixmap)

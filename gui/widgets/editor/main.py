@@ -6,7 +6,7 @@ from PySide6.QtCore import QTimer, Qt, Signal, QPoint, QPointF
 from PySide6.QtGui import QPainter, QColor, QMouseEvent
 
 from core.enginev2 import InfiniteLifeEngine
-from core.ifst_helper import IFSTHelper
+from core.ifst import IFSTHelper
 from gui.widgets.base import BaseGridWidget
 
 class EditorWidget(BaseGridWidget):
@@ -248,8 +248,9 @@ class EditorWidget(BaseGridWidget):
         )
 
         if file_path:
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(helper.converted)
+            if not file_path.lower().endswith(".ifst"):
+                file_path += ".ifst"
+            helper.save(file_path)
 
             self._notify(
                 title="Success",
