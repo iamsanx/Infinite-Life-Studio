@@ -135,7 +135,7 @@ class EditorSidebarWidget(QFrame):
 
         layout.addStretch()
 
-    def _bind(self, view):
+    def bind_to_editor(self, view):
         self.center_camera_requested.connect(view.center_on_activity)
         self.grid_lines_toggled.connect(view.set_grid_lines)
         self.editor_mode_exited.connect(self.parent.exit_editor_mode)

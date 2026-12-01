@@ -1,0 +1,16 @@
+# Normalize text files in Git and use LF in the working tree on every OS.
+* text=auto
+
+*.py text eol=lf
+*.ifst text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+
+# Keep binary assets untouched.
+*.ico binary
+*.png binary
+
+# thanks to chatgpt for this .gitattributes file

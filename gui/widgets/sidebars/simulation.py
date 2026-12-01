@@ -247,7 +247,7 @@ class SimulationSidebarWidget(QFrame):
         self.generations_label.setStyleSheet("color: #888888; font-size: 12px; background-color: transparent;")
         main_layout.addWidget(self.generations_label, alignment=Qt.AlignBottom)
 
-    def _bind(self, view):
+    def bind_to_simulation(self, view):
         view.generation_updated.connect(self.update_generation_label)
         
         self.toggle_pause_requested.connect(view.toggle_pause)
@@ -257,6 +257,12 @@ class SimulationSidebarWidget(QFrame):
         self.rewind_requested.connect(self.parent.handle_rewind_requested)
         self.speed_change_requested.connect(view.change_speed)
         self.speed_slider.setEnabled(True)
+
+    def bind_to_window(self, window):
+        self.seed_entered.connect(window.on_seed_entered)
+        self.editor_mode_requested.connect(window.enter_editor_mode)
+        self.keep_all_cells_toggled.connect(window.handle_keep_checkbox)
+        self.reset_requested.connect(window.handle_reset_requested)
 
     def _on_seed_entered(self):
         seed_text = self.seed_input.text()

@@ -1,6 +1,5 @@
-from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QFrame
+from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt
 from typing import Optional
 from pathlib import Path
 from core.engine import InfiniteLifeEngine
@@ -8,12 +7,11 @@ from gui.widgets.life import LifeWidget
 from gui.widgets.editor.main import EditorWidget
 from models.snapshot import Snapshot
 
-from gui.widgets.sidebars.simulation import SimulationSidebarWidget 
+from gui.widgets.sidebars.simulation import SimulationSidebarWidget
 from gui.widgets.sidebars.editor import EditorSidebarWidget
 from gui.systems.toast import ToastManager
 
-from gui.ui.views.placeholder import PlaceHolderView
-from gui.ui.views.sidebars import SimulationSidebar, EditorSidebar
+from gui.ui.views.placeholder import PlaceholderView
 
 from .utils import replace_sidebar, replace_life_view
 
@@ -42,10 +40,11 @@ class MainWindow(QMainWindow):
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        self.sidebar = SimulationSidebar(self).create()
+        self.sidebar = SimulationSidebarWidget(self)
+        self.sidebar.bind_to_window(self)
         self.main_layout.addWidget(self.sidebar)
 
-        self.life_view = PlaceHolderView(self).create()
+        self.life_view = PlaceholderView(self)
         self.main_layout.addWidget(self.life_view)
 
         self.toast_manager = ToastManager(self)
@@ -56,20 +55,6 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         self.toast_manager.setGeometry(self.rect())
         super().resizeEvent(event)
-
-    def _create_editor_sidebar(self) -> EditorSidebarWidget:
-        return EditorSidebarWidget()
-
-    def _bind_editor_sidebar(self, sidebar: EditorSidebarWidget, editor_widget: EditorWidget) -> None:
-        sidebar.center_camera_requested.connect(editor_widget.center_on_activity)
-        sidebar.grid_lines_toggled.connect(editor_widget.set_grid_lines)
-        sidebar.editor_mode_exited.connect(self.exit_editor_mode)
-        sidebar.pattern_load_requested.connect(editor_widget.load_pattern)
-        sidebar.export_and_start_requested.connect(editor_widget.export_and_start_pattern)
-        sidebar.export_requested.connect(editor_widget.export_pattern)
-        sidebar.eraser_requested.connect(editor_widget.toggle_eraser)
-        sidebar.reset_requested.connect(editor_widget.reset_grid)
-        editor_widget.pattern_exported_and_started.connect(self.start_simulation_with_pattern)
 
     def _build_current_snapshot(self) -> Optional[Snapshot]:
         if self.current_life_widget is None:
@@ -89,10 +74,9 @@ class MainWindow(QMainWindow):
     def on_seed_entered(self, seed_value: int) -> None:
         engine = InfiniteLifeEngine(seed=seed_value)
         new_life_widget = LifeWidget(engine=engine, window=self, sidebar=self.sidebar)
-        self.life_view.deleteLater()
         self.current_life_widget = new_life_widget
 
-        self.sidebar._bind(new_life_widget)
+        self.sidebar.bind_to_simulation(new_life_widget)
         replace_life_view(self, new_life_widget)
             
     def handle_keep_checkbox(self, state: bool) -> None:
@@ -101,7 +85,7 @@ class MainWindow(QMainWindow):
 
     def handle_reset_requested(self) -> None:
         if self.current_life_widget and not self.editing:
-            replace_life_view(self, PlaceHolderView(self).create())
+            replace_life_view(self, PlaceholderView(self))
             self.current_life_widget = None
             self.sidebar.update_generation_label(0)
             self.main_layout.update()
@@ -149,15 +133,13 @@ class MainWindow(QMainWindow):
 
         editor_widget = EditorWidget(engine=engine, window=self)
         
-        self.editor_sidebar = EditorSidebar(self).create()
-        self.editor_sidebar._bind(editor_widget)
+        self.editor_sidebar = EditorSidebarWidget(self)
+        self.editor_sidebar.bind_to_editor(editor_widget)
 
         replace_sidebar(self, self.editor_sidebar)
         replace_life_view(self, editor_widget)
         self.current_life_widget = editor_widget
         self.editing = True
-        
-        self._clear_config_label()
         
     def exit_editor_mode(self, engine: Optional[InfiniteLifeEngine] = None) -> None:
         if not self.editing:
@@ -170,18 +152,19 @@ class MainWindow(QMainWindow):
         
         self.editing = False
 
-        new_sidebar = SimulationSidebar(self).create()
+        new_sidebar = SimulationSidebarWidget(self)
+        new_sidebar.bind_to_window(self)
         replace_sidebar(self, new_sidebar)
 
         if engine is not None:
             new_life_widget = LifeWidget(engine=engine, window=self, sidebar=self.sidebar)
             self.current_life_widget = new_life_widget
 
-            self.sidebar._bind(new_life_widget)
+            self.sidebar.bind_to_simulation(new_life_widget)
 
             replace_life_view(self, new_life_widget)
         else:
-            replace_life_view(self, PlaceHolderView(self).create())
+            replace_life_view(self, PlaceholderView(self))
             self.current_life_widget = None
 
         self.main_layout.update()
