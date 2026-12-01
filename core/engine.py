@@ -1,4 +1,4 @@
-from typing import Tuple
+from typing import Tuple, Optional
 from numba import jit
 
 import numpy as np
@@ -53,6 +53,11 @@ class InfiniteLifeEngine:
         fast_forward(generations, progress_callback, batch_size): Optimized generation loop for bulk simulation.
         reset(): Clears the grid and resets generation count and offsets.
         rewind(): Restores the grid state to the last cache point.
+        create_snapshot(): Returns an independent copy of the current engine state.
+        restore(snapshot): Restores the engine from a snapshot without sharing arrays.
+        extract_pattern(): Returns the living-cell bounding box without mutating the engine.
+        has_living_cells(): Reports whether at least one cell is alive.
+        count_living_cells(): Returns the current number of living cells.
         _process_generation(): Applies rules to generate the next state using Numba.
         _ensure_padding(): Expands the grid if living cells reach the margins.
         _auto_crop(): Crops the grid to fit living cells and re-adds margins.
@@ -71,7 +76,7 @@ class InfiniteLifeEngine:
         self.offset_y = 0
 
         if snapshot is not None:
-            self._compute_snapshot(snapshot=snapshot)
+            self.restore(snapshot)
 
         elif seed is not None:
             np.random.seed(seed)
@@ -92,16 +97,8 @@ class InfiniteLifeEngine:
         else:
             self.grid = np.zeros(size, dtype=np.uint8) # we put a default empty grid, the user will have to input a seed to start the simulation
 
-        if not snapshot:
-            self.rewind_cache = self.grid
-    
-    def _compute_snapshot(self, snapshot: Snapshot):
-        self.grid = snapshot.grid
-        self.generations = snapshot.generations
-        self.offset_x = snapshot.offset_x
-        self.offset_y = snapshot.offset_y
-        self.rewind_cache = snapshot.rewind_cache
-        self.keep_all_cells = snapshot.keep_all_cells
+        if snapshot is None:
+            self.rewind_cache = self.grid.copy()
 
     def _process_generation(self):
         self.grid = compute_next_grid(self.grid)
@@ -216,3 +213,38 @@ class InfiniteLifeEngine:
     def rewind(self):
         self.generations -= self.generations % 100 # Rewind to the last hundred
         self.grid = self.rewind_cache
+
+    def create_snapshot(self) -> Snapshot:
+        return Snapshot(
+            grid=self.grid.copy(),
+            generations=self.generations,
+            offset_x=self.offset_x,
+            offset_y=self.offset_y,
+            rewind_cache=self.rewind_cache.copy(),
+            keep_all_cells=self.keep_all_cells,
+        )
+
+    def restore(self, snapshot: Snapshot) -> None:
+        self.grid = snapshot.grid.copy()
+        self.generations = snapshot.generations
+        self.offset_x = snapshot.offset_x
+        self.offset_y = snapshot.offset_y
+        self.rewind_cache = snapshot.rewind_cache.copy()
+        self.keep_all_cells = snapshot.keep_all_cells
+
+    def extract_pattern(self) -> Optional[npt.NDArray[np.uint8]]:
+        alive_cells = np.argwhere(self.grid == 1)
+
+        if alive_cells.size == 0:
+            return None
+
+        min_y, min_x = alive_cells.min(axis=0)
+        max_y, max_x = alive_cells.max(axis=0)
+
+        return self.grid[min_y:max_y + 1, min_x:max_x + 1].copy()
+
+    def has_living_cells(self) -> bool:
+        return bool(np.any(self.grid))
+
+    def count_living_cells(self) -> int:
+        return int(np.count_nonzero(self.grid))

@@ -6,7 +6,6 @@ from models.snapshot import Snapshot
 from core.engine import InfiniteLifeEngine
 from gui.widgets.base import BaseGridWidget
 
-import numpy as np
 import time
 
 
@@ -20,14 +19,7 @@ class FastForwardWorker(QThread):
         self.generations = generations
 
         # we use a temp snapshot to prevent ui showing the grid while loading
-        self.snapshot = Snapshot(
-            grid=engine.grid.copy(),
-            generations=engine.generations,
-            offset_x=engine.offset_x,
-            offset_y=engine.offset_y,
-            rewind_cache=engine.rewind_cache.copy(),
-            keep_all_cells=engine.keep_all_cells
-        )
+        self.snapshot = engine.create_snapshot()
 
     def run(self) -> None:
         history = []
@@ -43,17 +35,7 @@ class FastForwardWorker(QThread):
             batch_size=25,
         )
 
-        self.state_ready.emit(
-            Snapshot(
-                grid=worker_engine.grid,
-                generations=worker_engine.generations,
-                offset_x=worker_engine.offset_x,
-                offset_y=worker_engine.offset_y,
-                rewind_cache=worker_engine.rewind_cache,
-                keep_all_cells=worker_engine.keep_all_cells,
-            ),
-            history,
-        )
+        self.state_ready.emit(worker_engine.create_snapshot(), history)
 
 
 class LifeWidget(BaseGridWidget):
@@ -90,7 +72,7 @@ class LifeWidget(BaseGridWidget):
     def tick(self) -> None:
         if self.running:
             self.engine.step()
-            cell_count = int(np.count_nonzero(self.engine.grid))
+            cell_count = self.engine.count_living_cells()
             self.sidebar.update_graph(self.engine.generations, cell_count)
             self.generation_updated.emit(self.engine.generations)
             self.update()
@@ -174,7 +156,7 @@ class LifeWidget(BaseGridWidget):
         dialog.setLabelText(f"Calculating generations... {completed} / {total}")
 
     def on_fast_forward_finished(self, snapshot: Snapshot, history: object) -> None:
-        self.engine._compute_snapshot(snapshot=snapshot)
+        self.engine.restore(snapshot)
         self.fast_forward_in_progress = False
 
         if self.progress_dialog is not None:

@@ -5,7 +5,6 @@ from pathlib import Path
 from core.engine import InfiniteLifeEngine
 from gui.widgets.life import LifeWidget
 from gui.widgets.editor.main import EditorWidget
-from models.snapshot import Snapshot
 
 from gui.widgets.sidebars.simulation import SimulationSidebarWidget
 from gui.widgets.sidebars.editor import EditorSidebarWidget
@@ -55,21 +54,6 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         self.toast_manager.setGeometry(self.rect())
         super().resizeEvent(event)
-
-    def _build_current_snapshot(self) -> Optional[Snapshot]:
-        if self.current_life_widget is None:
-            return None
-
-        engine = self.current_life_widget.engine
-
-        return Snapshot(
-            grid=engine.grid.copy(),
-            generations=engine.generations,
-            offset_x=engine.offset_x,
-            offset_y=engine.offset_y,
-            rewind_cache=engine.rewind_cache.copy(),
-            keep_all_cells=engine.keep_all_cells,
-        )
 
     def on_seed_entered(self, seed_value: int) -> None:
         engine = InfiniteLifeEngine(seed=seed_value)
@@ -128,7 +112,11 @@ class MainWindow(QMainWindow):
             )
             return
 
-        snapshot = self._build_current_snapshot()
+        snapshot = (
+            self.current_life_widget.engine.create_snapshot()
+            if self.current_life_widget is not None
+            else None
+        )
         engine = InfiniteLifeEngine(snapshot=snapshot, editing=True)
 
         editor_widget = EditorWidget(engine=engine, window=self)

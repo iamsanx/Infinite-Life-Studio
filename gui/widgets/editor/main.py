@@ -226,31 +226,24 @@ class EditorWidget(BaseGridWidget):
         self.window.toast_manager.add_toast(title="Info", text="You can rotate the pattern by pressing 'R' as many time as you want.", type="info")
 
     def export_and_start_pattern(self) -> None:
-        alive_cells = np.argwhere(self.engine.grid == 1)
-        if alive_cells.size == 0:
+        pattern = self.engine.extract_pattern()
+        if pattern is None:
             self.window.toast_manager.add_toast(
                 title="Action unavailable",
                 text="Add at least one living cell before starting the simulation.",
                 type="warning",
             )
             return
-
-        min_y, min_x = alive_cells.min(axis=0)
-        max_y, max_x = alive_cells.max(axis=0)
-
-        pattern = self.engine.grid[min_y:max_y+1, min_x:max_x+1]
         
         self.pattern_exported_and_started.emit(pattern)
 
     def export_pattern(self) -> None:
-        self.engine._auto_crop(pad=False)
-
-        alive_cells = np.argwhere(self.engine.grid == 1)
-        if alive_cells.size == 0:
+        pattern = self.engine.extract_pattern()
+        if pattern is None:
             QMessageBox.warning(self, "No Cells", "No alive cells to export!")
             return
 
-        helper = IFSTHelper(from_grid=self.engine.grid)
+        helper = IFSTHelper(from_grid=pattern)
 
         file_path, _ = QFileDialog.getSaveFileName(
             self,
@@ -260,10 +253,14 @@ class EditorWidget(BaseGridWidget):
         )
 
         if file_path:
-            with open(file_path, "w") as f:
+            with open(file_path, "w", encoding="utf-8") as f:
                 f.write(helper.converted)
-        
-        self.window.toast_manager.add_toast(title="Success", text=f"The pattern has been saved to {file_path}", type="success")
+
+            self.window.toast_manager.add_toast(
+                title="Success",
+                text=f"The pattern has been saved to {file_path}",
+                type="success",
+            )
 
     def toggle_eraser(self) -> None:
         self.erasing = not self.erasing
