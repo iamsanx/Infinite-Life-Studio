@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QMainWindow, QWidget, QHBoxLayout
 from PySide6.QtGui import QIcon
 from typing import Optional
 from pathlib import Path
-from core.engine import InfiniteLifeEngine
+from core.enginev2 import InfiniteLifeEngine
 from gui.widgets.life import LifeWidget
 from gui.widgets.editor.main import EditorWidget
 
@@ -13,6 +13,7 @@ from gui.systems.toast import ToastManager
 from gui.ui.views.placeholder import PlaceholderView
 
 from .utils import replace_sidebar, replace_life_view
+from models.snapshot import Snapshot
 
 import numpy as np
 
@@ -103,7 +104,8 @@ class MainWindow(QMainWindow):
         return sidebar
 
     def on_seed_entered(self, seed_value: int) -> None:
-        engine = InfiniteLifeEngine(seed=seed_value)
+        engine = InfiniteLifeEngine()
+        engine.from_seed(seed=seed_value)
         new_life_widget = LifeWidget(engine=engine)
         self.current_life_widget = new_life_widget
 
@@ -160,7 +162,8 @@ class MainWindow(QMainWindow):
             if self.current_life_widget is not None
             else None
         )
-        engine = InfiniteLifeEngine(snapshot=snapshot, editing=True)
+        engine = InfiniteLifeEngine(editing=True)
+        engine.from_snapshot(snapshot=snapshot)
 
         editor_widget = EditorWidget(engine=engine)
         self.editor_sidebar = self._create_editor_sidebar(editor_widget)
@@ -198,7 +201,8 @@ class MainWindow(QMainWindow):
         self.main_layout.update()
         self.editing = False
     
-    def start_simulation_with_pattern(self, pattern: np.ndarray) -> None:
-        engine = InfiniteLifeEngine(initial_grid=pattern)
+    def start_simulation_with_pattern(self, snapshot: Snapshot) -> None:
+        engine = InfiniteLifeEngine()
+        engine.restore(snapshot)
         engine.running = True
         self.exit_editor_mode(engine)

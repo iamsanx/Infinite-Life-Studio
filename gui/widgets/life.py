@@ -3,7 +3,7 @@ from PySide6.QtCore import QTimer, Qt, QThread, Signal
 
 from models.snapshot import Snapshot
 
-from core.engine import InfiniteLifeEngine
+from core.enginev2 import InfiniteLifeEngine
 from gui.widgets.base import BaseGridWidget
 
 import time
@@ -27,7 +27,8 @@ class FastForwardWorker(QThread):
         def collect_history(generation: int, cell_count: int) -> None:
             history.append((generation, cell_count))
 
-        worker_engine = InfiniteLifeEngine(snapshot=self.snapshot)
+        worker_engine = InfiniteLifeEngine()
+        worker_engine.from_snapshot(snapshot=self.snapshot)
         worker_engine.fast_forward(
             self.generations,
             progress_callback=self.progress_changed.emit,

@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from PySide6.QtCore import QTimer, Qt, Signal, QPoint, QPointF
 from PySide6.QtGui import QPainter, QColor, QMouseEvent
 
-from core.engine import InfiniteLifeEngine
+from core.enginev2 import InfiniteLifeEngine
 from core.ifst_helper import IFSTHelper
 from gui.widgets.base import BaseGridWidget
 
@@ -25,7 +25,7 @@ class EditorWidget(BaseGridWidget):
     editor-specific state and interactions.
     """
     generation_updated = Signal(int)
-    pattern_exported_and_started = Signal(np.ndarray)
+    pattern_exported_and_started = Signal(object)
     notification_requested = Signal(str, str, str, int)
 
     def __init__(self, engine: InfiniteLifeEngine, parent: QWidget = None) -> None:
@@ -211,16 +211,17 @@ class EditorWidget(BaseGridWidget):
         )
 
     def export_and_start_pattern(self) -> None:
-        pattern = self.engine.extract_pattern()
-        if pattern is None:
+        snapshot = self.engine.create_snapshot()
+
+        if not snapshot.chunks:
             self._notify(
                 title="Action unavailable",
                 text="Add at least one living cell before starting the simulation.",
                 type="warning",
             )
             return
-        
-        self.pattern_exported_and_started.emit(pattern)
+
+        self.pattern_exported_and_started.emit(snapshot)
 
     def export_pattern(self) -> None:
         pattern = self.engine.extract_pattern()

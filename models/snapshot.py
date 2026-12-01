@@ -1,17 +1,16 @@
-from pydantic import BaseModel
-from pydantic import ConfigDict
-import numpy.typing as npt
+
+from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 
-class Snapshot(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    grid: npt.NDArray[np.uint8]
+ChunkMap = dict[tuple[int, int], npt.NDArray[np.uint8]]
+
+
+@dataclass
+class Snapshot:
+    chunks: ChunkMap
     generations: int
-    offset_x: int
-    offset_y: int
-    rewind_cache: npt.NDArray[np.uint8]
+    rewind_chunks: ChunkMap
     rewind_generations: int
-    rewind_offset_x: int
-    rewind_offset_y: int

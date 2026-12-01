@@ -3,7 +3,7 @@ from PySide6.QtGui import QPainter, QColor
 from PySide6.QtSvg import QSvgRenderer
 
 from PySide6.QtCore import Qt, QRectF
-from core.engine import InfiniteLifeEngine
+from core.enginev2 import InfiniteLifeEngine
 
 import math
 
