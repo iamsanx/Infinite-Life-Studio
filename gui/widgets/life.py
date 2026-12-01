@@ -32,7 +32,6 @@ class FastForwardWorker(QThread):
             self.generations,
             progress_callback=self.progress_changed.emit,
             history_callback=collect_history,
-            batch_size=25,
         )
 
         self.state_ready.emit(worker_engine.create_snapshot(), history)

@@ -12,4 +12,6 @@ class Snapshot(BaseModel):
     offset_x: int
     offset_y: int
     rewind_cache: npt.NDArray[np.uint8]
-    keep_all_cells: bool
+    rewind_generations: int
+    rewind_offset_x: int
+    rewind_offset_y: int

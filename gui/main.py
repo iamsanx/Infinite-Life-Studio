@@ -66,7 +66,6 @@ class MainWindow(QMainWindow):
         sidebar = SimulationSidebarWidget(self)
         sidebar.seed_entered.connect(self.on_seed_entered)
         sidebar.editor_mode_requested.connect(self.enter_editor_mode)
-        sidebar.keep_all_cells_toggled.connect(self.handle_keep_checkbox)
         sidebar.reset_requested.connect(self.handle_reset_requested)
         sidebar.rewind_requested.connect(self.handle_rewind_requested)
         return sidebar
@@ -111,10 +110,6 @@ class MainWindow(QMainWindow):
         self._connect_simulation(self.sidebar, new_life_widget)
         replace_life_view(self, new_life_widget)
             
-    def handle_keep_checkbox(self, state: bool) -> None:
-        if self.current_life_widget:
-            self.current_life_widget.engine.keep_all_cells = state
-
     def handle_reset_requested(self) -> None:
         if self.current_life_widget and not self.editing:
             replace_life_view(self, PlaceholderView(self))

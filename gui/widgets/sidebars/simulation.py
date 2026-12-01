@@ -4,7 +4,6 @@ from PySide6.QtGui import QRegularExpressionValidator, QIcon
 from PySide6.QtCore import QRegularExpression, Qt, Signal
 from pathlib import Path
 
-from ...ui.texts.subtitle import Subtitle
 from ...ui.texts.title import Title
 
 from ...ui.misc.separator import Separator
@@ -43,7 +42,6 @@ class SimulationSidebarWidget(QFrame):
     fast_forward_requested = Signal(int)
     rewind_requested = Signal()
     grid_lines_toggled = Signal(bool)
-    keep_all_cells_toggled = Signal(bool)
     reset_requested = Signal()
     speed_change_requested = Signal(int)
 
@@ -176,13 +174,6 @@ class SimulationSidebarWidget(QFrame):
 
         main_layout.addWidget(self.grid_checkbox)
         
-        self.keep_checkbox = QCheckBox("Keep all cells")
-        self.keep_checkbox.setStyleSheet("background-color: transparent; color: #FFC0CB;")
-        self.keep_checkbox.stateChanged.connect(lambda s: self.keep_all_cells_toggled.emit(s == Qt.Checked))
-        main_layout.addWidget(self.keep_checkbox)
-        
-        main_layout.addWidget(Subtitle("If disabled, far cells (> 1200px) from the center will be killed to optimize performance.").create())
-
         slider_row_layout = QHBoxLayout()
         slider_row_layout.setSpacing(10)
 
